@@ -1,6 +1,5 @@
 import { analyzeImage, generatePsychologyProfile, renderProcessedCanvas } from './engine.js';
 
-// Updated automatically by ./manage.sh set-api-url
 const API_BASE = 'https://auraframe-pro-api-production.up.railway.app';
 
 const $ = (id) => document.getElementById(id);
@@ -93,7 +92,6 @@ function applyProfile(seed) {
     watermark: true
   });
 
-  // Render matching low-res original for clean split slider
   const orig = document.createElement('canvas');
   orig.width = enhancedPreviewCanvas.width;
   orig.height = enhancedPreviewCanvas.height;
@@ -103,7 +101,8 @@ function applyProfile(seed) {
   $('cuesRow').innerHTML = currentProfile.cues
     .map((c) => `<span class="chip">${c}</span>`)
     .join('');
-  $('dnaInfo').textContent = `Psychology DNA: ${currentProfile.dna} • Preview capped at ${orig.width}×${orig.height} (HD Export: ${loadedImg.naturalWidth}×${loadedImg.naturalHeight})`;
+  $('dnaInfo').textContent =
+    `${currentProfile.scene.strategy} • DNA: ${currentProfile.dna} • HD: ${loadedImg.naturalWidth}×${loadedImg.naturalHeight}`;
   drawSplitComparison();
 }
 
@@ -122,7 +121,7 @@ function loadFile(file) {
     $('stageWrap').classList.add('active');
     $('splitSlider').value = '100';
     applyProfile(0);
-    toast('Auto psychology enhancement ready!');
+    toast(`Detected: ${currentProfile.scene.label} — custom beast edit applied!`);
   };
   img.onerror = () => {
     URL.revokeObjectURL(url);
@@ -131,7 +130,6 @@ function loadFile(file) {
   img.src = url;
 }
 
-// Deterrence against casual saves/captures (core protection is baked-in preview watermark + cap)
 $('compareBox').addEventListener('contextmenu', (e) => e.preventDefault());
 window.addEventListener('keydown', (e) => {
   if ((e.ctrlKey || e.metaKey) && ['s', 'p'].includes(e.key.toLowerCase())) {
@@ -144,7 +142,6 @@ window.addEventListener('keydown', (e) => {
   }
 });
 
-// UI Wiring
 $('dropzone').addEventListener('click', () => $('fileInput').click());
 $('newPhotoBtn').addEventListener('click', () => $('fileInput').click());
 $('fileInput').addEventListener('change', (e) => loadFile(e.target.files[0]));
@@ -154,17 +151,20 @@ $('dropzone').addEventListener('drop', (e) => {
   loadFile(e.dataTransfer.files[0]);
 });
 $('splitSlider').addEventListener('input', drawSplitComparison);
-$('autoBestBtn').addEventListener('click', () => applyProfile(0));
+$('autoBestBtn').addEventListener('click', () => {
+  applyProfile(0);
+  toast(`Reset to Auto Beast for ${currentProfile.scene.label}`);
+});
 $('rerollBtn').addEventListener('click', () => {
   const seed = Math.floor(Math.random() * 0xfffffffe) + 1;
   applyProfile(seed);
+  toast(`Variation: ${currentProfile.moodName}`);
 });
 
 $('buyBtn').addEventListener('click', () => {
   $('packsSection').scrollIntoView({ behavior: 'smooth' });
 });
 
-// Auth Modal
 function openAuth(mode = 'login') {
   authMode = mode;
   $('authTitle').textContent = mode === 'login' ? 'Sign In to Credit Wallet' : 'Create Credit Wallet';
@@ -203,7 +203,6 @@ $('authSubmitBtn').addEventListener('click', async () => {
   }
 });
 
-// Dodo Payments Credit Pack Checkout
 document.querySelectorAll('.pack-buy').forEach((btn) => {
   btn.addEventListener('click', async () => {
     if (!user) { openAuth('register'); toast('Sign in first so credits go to your wallet.'); return; }
@@ -226,7 +225,6 @@ document.querySelectorAll('.pack-buy').forEach((btn) => {
   });
 });
 
-// Spend 1 Credit & Export Clean Full-Resolution Photo Locally
 $('downloadBtn').addEventListener('click', async () => {
   if (!loadedImg || !currentProfile) return;
   if (!user) { openAuth('login'); toast('Sign in to use credits.'); return; }
@@ -256,7 +254,7 @@ $('downloadBtn').addEventListener('click', async () => {
     hdCanvas.toBlob((blob) => {
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
-      a.download = `AuraFramePro-${currentProfile.dna}.jpg`;
+      a.download = `AuraFramePro-${currentProfile.scene.id}-${currentProfile.dna}.jpg`;
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 5000);
       toast(`HD Download complete! Credits left: ${user.credits}`);
@@ -269,7 +267,6 @@ $('downloadBtn').addEventListener('click', async () => {
   }
 });
 
-// PWA Registration & Install
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('./sw.js').catch(() => {});
 }
@@ -286,7 +283,6 @@ $('installBtn').addEventListener('click', async () => {
   $('installBtn').style.display = 'none';
 });
 
-// Handle return from Dodo checkout
 const params = new URLSearchParams(window.location.search);
 if (params.get('payment') === 'success') {
   toast('Payment received! Syncing your credits...');
