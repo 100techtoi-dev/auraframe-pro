@@ -1,7 +1,7 @@
 import { analyzeImage, generatePsychologyProfile, renderProcessedCanvas } from './engine.js';
 
 // Updated automatically by ./manage.sh set-api-url
-const API_BASE = 'http://127.0.0.1:8787';
+const API_BASE = 'https://PASTE-YOUR-RAILWAY-DOMAIN-HERE';
 
 const $ = (id) => document.getElementById(id);
 let token = localStorage.getItem('af_token') || '';
