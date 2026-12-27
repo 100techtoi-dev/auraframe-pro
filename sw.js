@@ -1,4 +1,4 @@
-const CACHE = 'auraframe-pro-v4';
+const CACHE = 'auraframe-pro-v5';
 const ASSETS = [
   './',
   './index.html',
