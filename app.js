@@ -1,7 +1,7 @@
 import { analyzeImage, generatePsychologyProfile, renderProcessedCanvas } from './engine.js';
 
 // Updated automatically by ./manage.sh set-api-url
-const API_BASE = 'https://PASTE-YOUR-RAILWAY-DOMAIN-HERE';
+const API_BASE = 'https://auraframe-pro-api-production.up.railway.app';
 
 const $ = (id) => document.getElementById(id);
 let token = localStorage.getItem('af_token') || '';
