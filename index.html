@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#0b0f19" />
+  <title>AuraFrame Pro — Private Human-Psychology Photo Studio</title>
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <img src="./icon.svg" alt="AuraFrame Pro" />
+      <span>AuraFrame Pro</span>
+      <span class="badge">100% On-Device Private</span>
+    </div>
+    <div class="wallet-bar">
+      <span id="creditPill" class="pill">Credits: 0</span>
+      <button id="buyBtn" class="btn btn-primary" type="button">Buy Credits (₹1/photo)</button>
+      <button id="authBtn" class="btn" type="button">Sign In</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="card hero">
+      <div>
+        <h1>Automatic Psychology Photo Engine</h1>
+        <p>Your photo never leaves your device. AuraFrame Pro analyzes skin tones, luminance curves, and color harmony locally across trillions of parameter states. Free unlimited previews — 1 Credit (₹1) for full-resolution clean download.</p>
+      </div>
+      <button id="installBtn" class="btn" style="display:none" type="button">Install App</button>
+    </section>
+
+    <section class="card">
+      <input id="fileInput" type="file" accept="image/*" hidden />
+      <div id="dropzone" class="dropzone">
+        <strong>Tap or Drop a Photo Here</strong>
+        <div class="sub" style="margin-top:6px">Processed 100% inside your browser • Zero cloud uploads • Full resolution preserved</div>
+      </div>
+
+      <div id="stageWrap" class="stage-wrap" style="margin-top:16px">
+        <div id="compareBox" class="compare-box">
+          <canvas id="previewCanvas"></canvas>
+        </div>
+
+        <div class="slider-row">
+          <span>Original</span>
+          <input id="splitSlider" type="range" min="0" max="100" value="100" />
+          <span>Psychology Enhanced</span>
+        </div>
+
+        <div id="cuesRow" class="chips"></div>
+        <div id="dnaInfo" class="sub"></div>
+
+        <div class="controls">
+          <div style="display:flex; gap:8px; flex-wrap:wrap">
+            <button id="autoBestBtn" class="btn" type="button">Auto Optimal</button>
+            <button id="rerollBtn" class="btn" type="button">New Psychology Variation</button>
+            <button id="newPhotoBtn" class="btn" type="button">Change Photo</button>
+          </div>
+          <button id="downloadBtn" class="btn btn-ok" type="button">Download Clean HD (1 Credit)</button>
+        </div>
+      </div>
+    </section>
+
+    <section id="packsSection" class="card">
+      <h2 style="margin:0 0 6px; font-size:18px">Prepaid Credit Packs (Powered by Dodo Payments)</h2>
+      <div class="sub" style="margin-bottom:14px">1 Credit = 1 Full-Resolution Clean Download (No Watermark, 100% Yours). Credits never expire.</div>
+      <div class="packs">
+        <div class="pack">
+          <div class="sub">STARTER PACK</div>
+          <div class="price">₹50</div>
+          <div><strong>50 Credits</strong> • ₹1.00 / photo</div>
+          <button class="btn btn-primary pack-buy" data-pack="pack_50" type="button">Buy 50 Credits</button>
+        </div>
+        <div class="pack featured">
+          <div class="sub" style="color:var(--accent)">MOST POPULAR</div>
+          <div class="price">₹99</div>
+          <div><strong>100 Credits</strong> • ₹0.99 / photo</div>
+          <button class="btn btn-primary pack-buy" data-pack="pack_100" type="button">Buy 100 Credits</button>
+        </div>
+        <div class="pack">
+          <div class="sub">PRO STUDIO</div>
+          <div class="price">₹249</div>
+          <div><strong>275 Credits</strong> • ₹0.90 / photo</div>
+          <button class="btn btn-primary pack-buy" data-pack="pack_275" type="button">Buy 275 Credits</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div id="authModal" class="modal-bg">
+    <div class="modal">
+      <h3 id="authTitle" style="margin:0">Sign In to Credit Wallet</h3>
+      <div class="sub">Your wallet syncs credits securely. Your photos never leave this device.</div>
+      <input id="emailInput" type="email" placeholder="you@example.com" autocomplete="email" />
+      <input id="passInput" type="password" placeholder="Password (min 6 chars)" autocomplete="current-password" />
+      <button id="authSubmitBtn" class="btn btn-primary" type="button">Sign In</button>
+      <button id="authSwitchBtn" class="btn" type="button">Need an account? Create Wallet</button>
+      <button id="authCloseBtn" class="btn" type="button">Close</button>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <footer>
+    AuraFrame Pro • Zero-Upload Client-Side Engine • Payments secured by Dodo Payments
+  </footer>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
