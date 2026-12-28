@@ -16,6 +16,7 @@ import {
   DSLR_MODES,
   NOCROP_PRESETS,
   NOCROP_FILLS,
+  CUSTOM_PIXEL_PRESETS,
   clearAiImageCache,
   clearProductAiCache,
   getPersonMaskCanvas,
@@ -26,6 +27,8 @@ import {
   buildExactKBPdfBlob,
   composeDslrStudioCanvas,
   renderNoCropCanvas,
+  renderCustomCropCanvas,
+  exportDecimalKBBlob,
   getProductCutoutMask,
   composeProductStageCanvas,
   drawCheckerboard,
@@ -43,7 +46,7 @@ let authMode = 'login';
 let deferredInstall = null;
 
 // Active studio state
-let activeMode = 'passport'; // 'passport' | 'product' | 'scanner' | 'studio' | 'nocrop'
+let activeMode = 'passport'; // 'passport' | 'scanner' | 'custom' | 'product' | 'studio' | 'nocrop'
 let selectedPassportId = 'in_passport';
 let selectedPassportBg = '#FFFFFF';
 let makePrintSheet = false;
@@ -54,6 +57,21 @@ let selectedDslrMode = 'bokeh';
 let selectedNoCropId = 'wa_dp';
 let selectedNoCropFill = 'blur';
 let activeStudioSeed = 0;
+
+// Custom Crop + Exact Pixel + Decimal KB state
+const customState = {
+  width: 1200,
+  height: 700,
+  targetKB: '',       // supports 0.1, 0.5, 1, 1.5, 15, 50, etc.
+  minPossible: false,
+  autoScale: false,
+  format: 'jpeg',     // 'jpeg' | 'webp'
+  zoom: 1.0,
+  panX: 0,
+  panY: 0,
+  rotateDeg: 0,
+  bgHex: '#FFFFFF'
+};
 
 let loadedImg = null;
 let pdfPageImgs = [];
@@ -66,13 +84,13 @@ let latestPreparedBlob = null;
 let latestExportMeta = { filename: 'AuraFramePro.jpg', minKB: 0, maxKB: 0, format: 'jpeg', free: false, kb: 0 };
 let renderJobSeq = 0;
 
-// Default today's DD/MM/YYYY into Date of Photo box
 const nowD = new Date();
 const todayStr = `${String(nowD.getDate()).padStart(2, '0')}/${String(nowD.getMonth() + 1).padStart(2, '0')}/${nowD.getFullYear()}`;
 if ($('stampDateInput')) $('stampDateInput').value = todayStr;
 
 function toast(msg) {
   const el = $('toast');
+  if (!el) return;
   el.textContent = msg;
   el.classList.add('show');
   clearTimeout(el._t);
@@ -81,6 +99,7 @@ function toast(msg) {
 
 function setAiStatus(msg = '') {
   const el = $('aiStatusBar');
+  if (!el) return;
   if (!msg) {
     el.style.display = 'none';
     el.textContent = '';
@@ -135,6 +154,25 @@ function decodeImageFile(file) {
 // ==========================================
 // BUILD PRESET CONTROLS
 // ==========================================
+function syncCustomInputsFromState() {
+  if (!$('customWInput')) return;
+  $('customWInput').value = customState.width;
+  $('customHInput').value = customState.height;
+  $('customKBInput').value = customState.minPossible ? '' : customState.targetKB;
+  $('customKBInput').disabled = customState.minPossible;
+  $('customFormatSelect').value = customState.format;
+  $('customMinToggle').checked = customState.minPossible;
+  $('customAutoScaleToggle').checked = customState.autoScale;
+  $('cropZoomSlider').value = String(customState.zoom);
+  $('cropPanXSlider').value = String(customState.panX);
+  $('cropPanYSlider').value = String(customState.panY);
+  $('cropRotSlider').value = String(customState.rotateDeg);
+  $('cropZoomVal').textContent = `${Number(customState.zoom).toFixed(2)}×`;
+  $('cropPanXVal').textContent = `${Math.round(customState.panX * 100)}%`;
+  $('cropPanYVal').textContent = `${Math.round(customState.panY * 100)}%`;
+  $('cropRotVal').textContent = `${customState.rotateDeg}°`;
+}
+
 function renderModeControls() {
   $('passportPresetGrid').innerHTML = PASSPORT_PRESETS.map((p) => `
     <button class="preset-btn ${p.id === selectedPassportId ? 'active' : ''}" data-pid="${p.id}" type="button">
@@ -182,6 +220,31 @@ function renderModeControls() {
       ${f.label}
     </button>
   `).join('');
+
+  if ($('customPixelPicks')) {
+    $('customPixelPicks').innerHTML = CUSTOM_PIXEL_PRESETS.map((p) => `
+      <button class="bg-chip ${p.w === customState.width && p.h === customState.height ? 'active' : ''}" data-cpw="${p.w}" data-cph="${p.h}" type="button">
+        ${p.label}
+      </button>
+    `).join('');
+
+    const kbChips = [
+      { id: 'min', label: 'Min-to-Min' },
+      { id: '0.5', label: '0.5 KB' },
+      { id: '1',   label: '1 KB' },
+      { id: '5',   label: '5 KB' },
+      { id: '10',  label: '10 KB' },
+      { id: '15',  label: '15 KB' },
+      { id: '20',  label: '20 KB' },
+      { id: '50',  label: '50 KB' },
+      { id: '100', label: '100 KB' }
+    ];
+    $('customKBPicks').innerHTML = kbChips.map((k) => {
+      const isAct = (k.id === 'min' && customState.minPossible) || (!customState.minPossible && String(customState.targetKB) === k.id);
+      return `<button class="bg-chip ${isAct ? 'active' : ''}" data-ckb="${k.id}" type="button">${k.label}</button>`;
+    }).join('');
+    syncCustomInputsFromState();
+  }
 
   const curPassport = PASSPORT_PRESETS.find((p) => p.id === selectedPassportId) || PASSPORT_PRESETS[0];
   const isSig = curPassport.type === 'signature';
@@ -252,6 +315,40 @@ function renderModeControls() {
       if (loadedImg) runActiveMode();
     });
   });
+
+  if ($('customPixelPicks')) {
+    $('customPixelPicks').querySelectorAll('.bg-chip').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const w = Number(btn.dataset.cpw);
+        const h = Number(btn.dataset.cph);
+        if (w === 0 && loadedImg) {
+          customState.width = loadedImg.naturalWidth;
+          customState.height = loadedImg.naturalHeight;
+        } else if (w > 0) {
+          customState.width = w;
+          customState.height = h;
+        }
+        renderModeControls();
+        if (loadedImg) runActiveMode();
+      });
+    });
+
+    $('customKBPicks').querySelectorAll('.bg-chip').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const val = btn.dataset.ckb;
+        if (val === 'min') {
+          customState.minPossible = true;
+          customState.targetKB = '';
+        } else {
+          customState.minPossible = false;
+          customState.targetKB = val;
+          if (Number(val) <= 2) customState.format = 'webp';
+        }
+        renderModeControls();
+        if (loadedImg) runActiveMode();
+      });
+    });
+  }
 }
 
 function updateModeChrome() {
@@ -265,15 +362,20 @@ function updateModeChrome() {
       sub: 'Auto white background • Name & Date stamp • OJAS 15 KB / UPSC / PSC / Voter ID • 8-Photo Sheet',
       splitRight: 'Portal Ready'
     },
-    product: {
-      title: 'Tap to Upload Any Product (Saree, Jewelry, Shoe, Bottle)',
-      sub: 'Universal AI Cutout • Pure Amazon/Meesho White, Marble & Transparent PNG • 100% On-Device',
-      splitRight: 'Studio Stage'
-    },
     scanner: {
       title: 'Tap to Upload Marksheet, Aadhaar or Certificate Photo',
       sub: 'Removes yellow shadows • Combines multiple pages into 1 crisp A4 PDF under 200 KB or 500 KB',
       splitRight: 'Flatbed Clean'
+    },
+    custom: {
+      title: 'Tap to Upload Photo for Manual Crop, Exact Pixels & 0.1 KB Size',
+      sub: 'Type any pixels (e.g. 1200×700) • Drag to crop • Hit 0.1 KB, 1 KB, 15 KB or Minimum-to-Minimum size',
+      splitRight: 'Exact Crop'
+    },
+    product: {
+      title: 'Tap to Upload Any Product (Saree, Jewelry, Shoe, Bottle)',
+      sub: 'Universal AI Cutout • Pure Amazon/Meesho White, Marble & Transparent PNG • 100% On-Device',
+      splitRight: 'Studio Stage'
     },
     studio: {
       title: 'Tap to Upload Any Portrait, Sunset or Night Photo',
@@ -286,16 +388,21 @@ function updateModeChrome() {
       splitRight: 'No-Crop Fit'
     }
   };
-  const c = copyMap[activeMode];
+  const c = copyMap[activeMode] || copyMap.passport;
   $('dropTitle').textContent = c.title;
   $('dropSub').textContent = c.sub;
   $('splitRightLabel').textContent = c.splitRight;
 
   $('passportBar').style.display = activeMode === 'passport' ? 'block' : 'none';
-  $('productBar').style.display = activeMode === 'product' ? 'block' : 'none';
   $('scannerBar').style.display = activeMode === 'scanner' ? 'block' : 'none';
+  if ($('customBar')) $('customBar').style.display = activeMode === 'custom' ? 'block' : 'none';
+  $('productBar').style.display = activeMode === 'product' ? 'block' : 'none';
   $('studioBar').style.display = activeMode === 'studio' ? 'block' : 'none';
   $('nocropBar').style.display = activeMode === 'nocrop' ? 'block' : 'none';
+  if ($('dragHint')) $('dragHint').style.display = activeMode === 'custom' ? 'block' : 'none';
+  $('previewCanvas').style.touchAction = activeMode === 'custom' ? 'none' : 'auto';
+  $('previewCanvas').style.cursor = activeMode === 'custom' ? 'grab' : 'default';
+
   $('autoBestBtn').style.display = activeMode === 'studio' ? 'inline-flex' : 'none';
   $('rerollBtn').style.display = activeMode === 'studio' ? 'inline-flex' : 'none';
 
@@ -355,6 +462,119 @@ $('multiFileInput').addEventListener('change', async (e) => {
     toast('Could not decode one of the selected pages.');
   }
 });
+
+// ==========================================
+// CUSTOM CROP, PIXELS & DECIMAL KB INPUT WIRING + DRAG-TO-PAN
+// ==========================================
+let customDebounce = null;
+function scheduleCustomRun(fastPreviewOnly = false) {
+  if (!loadedImg || activeMode !== 'custom') return;
+  if (fastPreviewOnly) {
+    const quick = renderCustomCropCanvas(loadedImg, customState);
+    enhancedPreviewCanvas = makeDisplayCanvas(quick, 620, 'AURAFRAME PRO • EXACT CROP PREVIEW • ₹1 CLEAN');
+    originalPreviewCanvas = null;
+    drawSplitComparison();
+  }
+  clearTimeout(customDebounce);
+  customDebounce = setTimeout(() => runActiveMode(), fastPreviewOnly ? 160 : 220);
+}
+
+if ($('customWInput')) {
+  $('customWInput').addEventListener('input', (e) => {
+    const v = Number(e.target.value);
+    if (v >= 16 && v <= 4096) { customState.width = Math.round(v); scheduleCustomRun(true); }
+  });
+  $('customHInput').addEventListener('input', (e) => {
+    const v = Number(e.target.value);
+    if (v >= 16 && v <= 4096) { customState.height = Math.round(v); scheduleCustomRun(true); }
+  });
+  $('customKBInput').addEventListener('input', (e) => {
+    customState.minPossible = false;
+    $('customMinToggle').checked = false;
+    customState.targetKB = e.target.value.trim();
+    scheduleCustomRun(false);
+  });
+  $('customFormatSelect').addEventListener('change', (e) => {
+    customState.format = e.target.value;
+    if (loadedImg && activeMode === 'custom') runActiveMode();
+  });
+  $('customMinToggle').addEventListener('change', (e) => {
+    customState.minPossible = e.target.checked;
+    $('customKBInput').disabled = customState.minPossible;
+    if (customState.minPossible) $('customKBInput').value = '';
+    renderModeControls();
+    if (loadedImg && activeMode === 'custom') runActiveMode();
+  });
+  $('customAutoScaleToggle').addEventListener('change', (e) => {
+    customState.autoScale = e.target.checked;
+    if (loadedImg && activeMode === 'custom') runActiveMode();
+  });
+  $('cropZoomSlider').addEventListener('input', (e) => {
+    customState.zoom = Number(e.target.value);
+    $('cropZoomVal').textContent = `${customState.zoom.toFixed(2)}×`;
+    scheduleCustomRun(true);
+  });
+  $('cropPanXSlider').addEventListener('input', (e) => {
+    customState.panX = Number(e.target.value);
+    $('cropPanXVal').textContent = `${Math.round(customState.panX * 100)}%`;
+    scheduleCustomRun(true);
+  });
+  $('cropPanYSlider').addEventListener('input', (e) => {
+    customState.panY = Number(e.target.value);
+    $('cropPanYVal').textContent = `${Math.round(customState.panY * 100)}%`;
+    scheduleCustomRun(true);
+  });
+  $('cropRotSlider').addEventListener('input', (e) => {
+    customState.rotateDeg = Number(e.target.value);
+    $('cropRotVal').textContent = `${customState.rotateDeg}°`;
+    scheduleCustomRun(true);
+  });
+  $('resetCropBtn').addEventListener('click', () => {
+    customState.zoom = 1.0;
+    customState.panX = 0;
+    customState.panY = 0;
+    customState.rotateDeg = 0;
+    syncCustomInputsFromState();
+    if (loadedImg && activeMode === 'custom') runActiveMode();
+  });
+}
+
+// Finger / Mouse Drag-to-Crop directly on preview canvas
+let dragActive = false;
+let dragStartX = 0, dragStartY = 0, dragBasePanX = 0, dragBasePanY = 0;
+const pCanvas = $('previewCanvas');
+pCanvas.addEventListener('pointerdown', (e) => {
+  if (activeMode !== 'custom' || !loadedImg) return;
+  dragActive = true;
+  dragStartX = e.clientX;
+  dragStartY = e.clientY;
+  dragBasePanX = customState.panX;
+  dragBasePanY = customState.panY;
+  pCanvas.style.cursor = 'grabbing';
+  try { pCanvas.setPointerCapture(e.pointerId); } catch {}
+});
+pCanvas.addEventListener('pointermove', (e) => {
+  if (!dragActive || activeMode !== 'custom' || !loadedImg) return;
+  const rect = pCanvas.getBoundingClientRect();
+  const dx = (e.clientX - dragStartX) / Math.max(80, rect.width * 0.55);
+  const dy = (e.clientY - dragStartY) / Math.max(80, rect.height * 0.55);
+  customState.panX = Math.max(-1, Math.min(1, +(dragBasePanX + dx).toFixed(3)));
+  customState.panY = Math.max(-1, Math.min(1, +(dragBasePanY + dy).toFixed(3)));
+  if ($('cropPanXSlider')) {
+    $('cropPanXSlider').value = String(customState.panX);
+    $('cropPanYSlider').value = String(customState.panY);
+    $('cropPanXVal').textContent = `${Math.round(customState.panX * 100)}%`;
+    $('cropPanYVal').textContent = `${Math.round(customState.panY * 100)}%`;
+  }
+  scheduleCustomRun(true);
+});
+const endDrag = () => {
+  if (!dragActive) return;
+  dragActive = false;
+  pCanvas.style.cursor = activeMode === 'custom' ? 'grab' : 'default';
+};
+pCanvas.addEventListener('pointerup', endDrag);
+pCanvas.addEventListener('pointercancel', endDrag);
 
 // ==========================================
 // SPLIT COMPARISON RENDERER
@@ -528,6 +748,57 @@ async function runPassportMode(jobId) {
   drawSplitComparison();
 }
 
+async function runCustomCropMode(jobId) {
+  $('cuesRow').innerHTML = '';
+  latestPreparedBlob = null;
+
+  const cleanCropped = renderCustomCropCanvas(loadedImg, customState);
+  const packed = await exportDecimalKBBlob(cleanCropped, {
+    targetKB: customState.targetKB,
+    minPossible: customState.minPossible,
+    autoScale: customState.autoScale,
+    format: customState.format
+  });
+  if (jobId !== renderJobSeq) return;
+
+  latestCleanCanvas = cleanCropped;
+  latestPreparedBlob = packed.blob;
+  latestExportMeta = {
+    filename: `AuraFramePro-${packed.width}x${packed.height}-${packed.kb}KB.${packed.ext}`,
+    minKB: 0,
+    maxKB: 0,
+    format: 'prepared',
+    free: false,
+    kb: packed.kb,
+    dna: `CUSTOM-${packed.width}X${packed.height}-${packed.kb}KB`
+  };
+
+  originalPreviewCanvas = null;
+  $('splitRow').style.display = 'none';
+  enhancedPreviewCanvas = makeDisplayCanvas(cleanCropped, 620, 'AURAFRAME PRO • EXACT CROP PREVIEW • ₹1 CLEAN');
+
+  const sizeTag = customState.minPossible
+    ? `Min-to-Min: ${packed.kb} KB (${packed.bytes.toLocaleString()} B) ✓`
+    : customState.targetKB
+      ? (packed.hitTarget
+          ? `Exact Size: ${packed.kb} KB (≤${customState.targetKB} KB) ✓`
+          : `Floor at ${packed.width}×${packed.height}: ${packed.kb} KB (Enable Auto-Scale or WebP)`)
+      : `HD Size: ${packed.kb} KB ✓`;
+
+  const badges = [
+    { txt: packed.scaled ? `Auto-Scaled ${packed.width}×${packed.height} px ✓` : `Exact ${packed.width}×${packed.height} px ✓`, warn: false },
+    { txt: sizeTag, warn: Boolean(customState.targetKB && !packed.hitTarget) },
+    { txt: `Format: ${packed.ext.toUpperCase()} ✓`, warn: false },
+    { txt: '100% On-Device ✓', warn: false }
+  ];
+  $('complianceRow').style.display = 'flex';
+  $('complianceRow').innerHTML = badges.map((b) => `<span class="ok-badge ${b.warn ? 'warn' : ''}">${b.txt}</span>`).join('');
+  $('dnaInfo').textContent = `Manual Crop (${customState.zoom.toFixed(2)}× zoom, ${customState.rotateDeg}° rot) • Output: ${packed.width}×${packed.height} px • ${packed.kb} KB (${packed.bytes.toLocaleString()} bytes)`;
+  $('downloadBtn').textContent = `Download ${packed.width}×${packed.height} (${packed.kb} KB • 1 Credit)`;
+  setAiStatus('');
+  drawSplitComparison();
+}
+
 async function runProductMode(jobId) {
   const preset = PRODUCT_PRESETS.find((p) => p.id === selectedProductId) || PRODUCT_PRESETS[0];
   const compEl = $('complianceRow');
@@ -598,7 +869,7 @@ async function runScannerMode(jobId) {
       filename: `AuraFramePro-${preset.id}-${pdfRes.pages}pages.pdf`,
       minKB: 0,
       maxKB: preset.maxKB,
-      format: 'pdf',
+      format: 'prepared',
       free: false,
       kb: pdfRes.kb,
       dna: `PDF-${preset.id.toUpperCase()}-${pdfRes.pages}P`
@@ -747,7 +1018,6 @@ async function runNoCropMode(jobId) {
 
   originalPreviewCanvas = null;
   $('splitRow').style.display = 'none';
-  // Zero watermark on the free No-Crop magnet!
   enhancedPreviewCanvas = makeDisplayCanvas(cleanFit, 680, '');
 
   const checks = [
@@ -769,6 +1039,7 @@ async function runActiveMode(seed = activeStudioSeed) {
   const jobId = ++renderJobSeq;
   try {
     const modeDetail = activeMode === 'passport' ? `passport:${selectedPassportId}`
+      : activeMode === 'custom' ? `custom:${customState.width}x${customState.height}`
       : activeMode === 'product' ? `product:${selectedProductId}`
       : activeMode === 'scanner' ? `scanner:${selectedDocId}`
       : activeMode === 'nocrop' ? `nocrop:${selectedNoCropId}`
@@ -776,6 +1047,7 @@ async function runActiveMode(seed = activeStudioSeed) {
     trackVisitEvent('mode_run', modeDetail);
 
     if (activeMode === 'passport') await runPassportMode(jobId);
+    else if (activeMode === 'custom') await runCustomCropMode(jobId);
     else if (activeMode === 'product') await runProductMode(jobId);
     else if (activeMode === 'scanner') await runScannerMode(jobId);
     else if (activeMode === 'nocrop') await runNoCropMode(jobId);
@@ -926,11 +1198,10 @@ function triggerBlobDownload(blob, filename) {
 $('downloadBtn').addEventListener('click', async () => {
   if (!loadedImg) return;
 
-  // Free No-Crop DP / IG download (zero watermark, no account needed)
   if (latestExportMeta.free && latestCleanCanvas) {
     const packed = await exportCanvasBlob(latestCleanCanvas, { format: 'jpeg', quality: 0.96 });
     triggerBlobDownload(packed.blob, latestExportMeta.filename);
-    toast('Free HD No-Crop downloaded! Try Passport, 200 KB PDF & Product Studio above.');
+    toast('Free HD No-Crop downloaded! Try Passport, 200 KB PDF & Custom Crop above.');
     return;
   }
 
@@ -956,9 +1227,9 @@ $('downloadBtn').addEventListener('click', async () => {
     btn.textContent = 'Generating Exact File...';
     await new Promise((r) => setTimeout(r, 25));
 
-    if (latestExportMeta.format === 'pdf' && latestPreparedBlob) {
+    if (latestExportMeta.format === 'prepared' && latestPreparedBlob) {
       triggerBlobDownload(latestPreparedBlob, latestExportMeta.filename);
-      toast(`Downloaded ${latestExportMeta.kb} KB PDF! Credits left: ${user.credits}`);
+      toast(`Downloaded (${latestExportMeta.kb} KB)! Credits left: ${user.credits}`);
       return;
     }
 
@@ -986,11 +1257,10 @@ $('downloadBtn').addEventListener('click', async () => {
   }
 });
 
-// Share Preview Button
 const shareBtn = $('sharePreviewBtn');
 if (shareBtn) {
   shareBtn.addEventListener('click', async () => {
-    const shareUrl = 'https://auraframe-pro-api-production.up.railway.app/';
+    const shareUrl = location.origin + location.pathname;
     const shareText = 'Made this in 1 tap right in my browser with AuraFrame Pro (100% private, zero upload). Try free:';
     trackVisitEvent('share_preview', activeMode);
     try {
@@ -1016,9 +1286,8 @@ if (shareBtn) {
   });
 }
 
-// Deep-Link URL & Quick-Launch Cards
 function applyModePresetDeepLink(mode, preset, sheetFlag, stampFlag) {
-  if (['passport', 'product', 'scanner', 'studio', 'nocrop'].includes(mode)) activeMode = mode;
+  if (['passport', 'product', 'scanner', 'custom', 'studio', 'nocrop'].includes(mode)) activeMode = mode;
   if (mode === 'passport' && preset && PASSPORT_PRESETS.some((p) => p.id === preset)) selectedPassportId = preset;
   if (mode === 'product' && preset && PRODUCT_PRESETS.some((p) => p.id === preset)) selectedProductId = preset;
   if (mode === 'scanner' && preset && DOC_PRESETS.some((p) => p.id === preset)) selectedDocId = preset;
@@ -1039,7 +1308,8 @@ document.querySelectorAll('.seo-launch').forEach((card) => {
   });
 });
 
-// Init UI + Deep-Link support (?mode=passport&preset=ojas_photo&stamp=1)
+// Apply static SEO page config first, then optional URL query overrides
+const pageCfg = window.__AF_PAGE_CONFIG__ || null;
 const params = new URLSearchParams(window.location.search);
 if (params.get('payment') === 'success') {
   toast('Payment received! Syncing your credits...');
@@ -1047,6 +1317,8 @@ if (params.get('payment') === 'success') {
 }
 if (params.get('mode')) {
   applyModePresetDeepLink(params.get('mode'), params.get('preset'), params.get('sheet') || undefined, params.get('stamp') || undefined);
+} else if (pageCfg?.mode) {
+  applyModePresetDeepLink(pageCfg.mode, pageCfg.preset, pageCfg.sheet, pageCfg.stamp);
 } else {
   renderModeControls();
   updateModeChrome();

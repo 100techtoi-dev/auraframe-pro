@@ -1190,3 +1190,174 @@ export async function exportCanvasBlob(canvas, { format = 'jpeg', minKB = 0, max
   const packed = await exportExactKBBlob(canvas, { minKB, maxKB, quality });
   return { ...packed, ext: 'jpg' };
 }
+
+// ==========================================
+// MODE 6: MANUAL PHOTO CROP + EXACT PIXELS (1200x700) + DECIMAL 0.1KB / MINIMUM-TO-MINIMUM SIZE
+// ==========================================
+export const CUSTOM_PIXEL_PRESETS = [
+  { id: '1200x700',  label: '1200×700',  w: 1200, h: 700 },
+  { id: '1920x1080', label: '1920×1080', w: 1920, h: 1080 },
+  { id: '1080x1080', label: '1080×1080', w: 1080, h: 1080 },
+  { id: '600x600',   label: '600×600',   w: 600,  h: 600 },
+  { id: '350x450',   label: '350×450',   w: 350,  h: 450 },
+  { id: '200x230',   label: '200×230',   w: 200,  h: 230 },
+  { id: '140x60',    label: '140×60',    w: 140,  h: 60 },
+  { id: 'orig',      label: 'Original',  w: 0,    h: 0 }
+];
+
+export function renderCustomCropCanvas(img, opts = {}) {
+  const outW = clamp(Math.round(Number(opts.width) || img.naturalWidth || 1200), 16, 4096);
+  const outH = clamp(Math.round(Number(opts.height) || img.naturalHeight || 700), 16, 4096);
+  const zoom = clamp(Number(opts.zoom) || 1, 0.4, 5.0);
+  const panX = clamp(Number(opts.panX) || 0, -1, 1);
+  const panY = clamp(Number(opts.panY) || 0, -1, 1);
+  const rotateDeg = clamp(Number(opts.rotateDeg) || 0, -45, 45);
+  const bgHex = opts.bgHex || '#FFFFFF';
+
+  const out = document.createElement('canvas');
+  out.width = outW;
+  out.height = outH;
+  const ctx = out.getContext('2d');
+
+  ctx.fillStyle = bgHex;
+  ctx.fillRect(0, 0, outW, outH);
+
+  const iw = img.naturalWidth;
+  const ih = img.naturalHeight;
+  const coverScale = Math.max(outW / iw, outH / ih);
+  const drawScale = coverScale * zoom;
+  const dw = iw * drawScale;
+  const dh = ih * drawScale;
+
+  // Smooth manual panning across both overflow and frame bounds
+  const maxShiftX = Math.max(outW * 0.45, Math.abs(dw - outW) * 0.5 + outW * 0.15);
+  const maxShiftY = Math.max(outH * 0.45, Math.abs(dh - outH) * 0.5 + outH * 0.15);
+
+  ctx.save();
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.translate(outW * 0.5 + panX * maxShiftX, outH * 0.5 + panY * maxShiftY);
+  if (Math.abs(rotateDeg) > 0.05) ctx.rotate((rotateDeg * Math.PI) / 180);
+  ctx.drawImage(img, -dw * 0.5, -dh * 0.5, dw, dh);
+  ctx.restore();
+  return out;
+}
+
+function encodeCanvasMime(canvas, mime, quality) {
+  return new Promise((resolve) => {
+    canvas.toBlob((blob) => {
+      if (blob && blob.type === mime) return resolve({ blob, mime });
+      // Graceful fallback if browser lacks WebP encoding
+      canvas.toBlob((fb) => resolve({ blob: fb, mime: 'image/jpeg' }), 'image/jpeg', quality);
+    }, mime, quality);
+  });
+}
+
+function downscaleCanvas(srcCanvas, factor) {
+  const nw = Math.max(16, Math.round(srcCanvas.width * factor));
+  const nh = Math.max(16, Math.round(srcCanvas.height * factor));
+  const c = document.createElement('canvas');
+  c.width = nw;
+  c.height = nh;
+  const ctx = c.getContext('2d');
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(srcCanvas, 0, 0, nw, nh);
+  return c;
+}
+
+export async function exportDecimalKBBlob(canvas, opts = {}) {
+  const reqFormat = opts.format === 'webp' ? 'webp' : 'jpeg';
+  const mime = reqFormat === 'webp' ? 'image/webp' : 'image/jpeg';
+  const minPossible = Boolean(opts.minPossible);
+  const autoScale = Boolean(opts.autoScale);
+  const targetKB = Number(opts.targetKB) > 0 ? Math.max(0.1, Number(opts.targetKB)) : 0;
+
+  let workCanvas = canvas;
+
+  // Minimum-to-Minimum mode: absolute smallest valid file size at requested dimensions
+  if (minPossible) {
+    const res = await encodeCanvasMime(workCanvas, mime, 0.01);
+    const ext = res.mime === 'image/webp' ? 'webp' : 'jpg';
+    return {
+      blob: res.blob,
+      bytes: res.blob.size,
+      kb: +(res.blob.size / 1024).toFixed(2),
+      width: workCanvas.width,
+      height: workCanvas.height,
+      ext,
+      mime: res.mime,
+      hitTarget: true,
+      scaled: false
+    };
+  }
+
+  // No KB cap -> clean HD export
+  if (!targetKB) {
+    const res = await encodeCanvasMime(workCanvas, mime, 0.94);
+    const ext = res.mime === 'image/webp' ? 'webp' : 'jpg';
+    return {
+      blob: res.blob,
+      bytes: res.blob.size,
+      kb: +(res.blob.size / 1024).toFixed(2),
+      width: workCanvas.width,
+      height: workCanvas.height,
+      ext,
+      mime: res.mime,
+      hitTarget: true,
+      scaled: false
+    };
+  }
+
+  const targetBytes = Math.max(102, Math.round(targetKB * 1024));
+  let scaled = false;
+
+  async function searchQuality(c) {
+    const high = await encodeCanvasMime(c, mime, 0.95);
+    if (high.blob.size <= targetBytes) return { ...high, hit: true };
+
+    const floor = await encodeCanvasMime(c, mime, 0.01);
+    if (floor.blob.size > targetBytes) return { ...floor, hit: false };
+
+    let lo = 0.01;
+    let hi = 0.94;
+    let best = floor;
+    for (let step = 0; step < 9; step++) {
+      const mid = (lo + hi) * 0.5;
+      const probe = await encodeCanvasMime(c, mime, mid);
+      if (probe.blob.size <= targetBytes) {
+        best = probe;
+        lo = mid;
+      } else {
+        hi = mid;
+      }
+    }
+    return { ...best, hit: true };
+  }
+
+  let bestRes = await searchQuality(workCanvas);
+
+  // If user opted in to auto-scale for ultra-tiny targets (e.g. 0.5 KB or 1 KB), step pixels down cleanly
+  if (!bestRes.hit && autoScale) {
+    for (let round = 0; round < 6 && !bestRes.hit && Math.max(workCanvas.width, workCanvas.height) > 24; round++) {
+      const ratio = Math.sqrt(targetBytes / Math.max(1, bestRes.blob.size)) * 0.86;
+      const factor = clamp(ratio, 0.32, 0.82);
+      workCanvas = downscaleCanvas(workCanvas, factor);
+      scaled = true;
+      bestRes = await searchQuality(workCanvas);
+    }
+  }
+
+  const ext = bestRes.mime === 'image/webp' ? 'webp' : 'jpg';
+  return {
+    blob: bestRes.blob,
+    bytes: bestRes.blob.size,
+    kb: +(bestRes.blob.size / 1024).toFixed(2),
+    width: workCanvas.width,
+    height: workCanvas.height,
+    ext,
+    mime: bestRes.mime,
+    hitTarget: bestRes.hit,
+    scaled
+  };
+}
