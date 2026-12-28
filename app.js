@@ -34,7 +34,8 @@ import {
   drawCheckerboard,
   exportExactKBBlob,
   exportCanvasBlob,
-  bakePreviewWatermark
+  bakePreviewWatermark,
+  createZipFromEntries
 } from './ai-studio.js';
 
 const API_BASE = 'https://auraframe-pro-api-production.up.railway.app';
@@ -75,6 +76,7 @@ const customState = {
 
 let loadedImg = null;
 let pdfPageImgs = [];
+let batchFiles = [];
 let imgStats = null;
 let currentProfile = null;
 let originalPreviewCanvas = null;
@@ -122,9 +124,21 @@ function updateWalletUI() {
   if (user) {
     $('creditPill').textContent = `Credits: ${user.credits}`;
     $('authBtn').textContent = `${user.email.split('@')[0]} (Sign Out)`;
+    if ($('refLoggedOut') && $('refLoggedIn')) {
+      $('refLoggedOut').style.display = 'none';
+      $('refLoggedIn').style.display = 'block';
+      const myLink = `https://auraframe-pro-api-production.up.railway.app/?ref=${encodeURIComponent(user.ref_code || '')}`;
+      $('refLinkInput').value = myLink;
+      $('refFriendsStat').textContent = `Friends Joined: ${user.referral_count || 0}`;
+      $('refBonusStat').textContent = `Bonus Credits Earned: ${user.referral_bonus_credits || 0}`;
+    }
   } else {
     $('creditPill').textContent = 'Credits: 0';
     $('authBtn').textContent = 'Sign In';
+    if ($('refLoggedOut') && $('refLoggedIn')) {
+      $('refLoggedOut').style.display = 'block';
+      $('refLoggedIn').style.display = 'none';
+    }
   }
 }
 
@@ -1052,6 +1066,7 @@ async function runActiveMode(seed = activeStudioSeed) {
     else if (activeMode === 'scanner') await runScannerMode(jobId);
     else if (activeMode === 'nocrop') await runNoCropMode(jobId);
     else await runStudioMode(jobId, seed);
+    syncBatchDownloadLabel();
   } catch (err) {
     console.error(err);
     setAiStatus('');
@@ -1069,6 +1084,7 @@ function loadFile(file) {
     clearProductAiCache();
     loadedImg = img;
     pdfPageImgs = [img];
+    if (!loadFile._keepBatch) { batchFiles = []; updateBatchUI(); }
     imgStats = analyzeImage(img);
     activeStudioSeed = 0;
 
@@ -1155,7 +1171,8 @@ $('authSubmitBtn').addEventListener('click', async () => {
   const password = $('passInput').value;
   try {
     const endpoint = authMode === 'login' ? '/api/auth/login' : '/api/auth/register';
-    const data = await api(endpoint, { method: 'POST', body: JSON.stringify({ email, password }) });
+    const refCode = localStorage.getItem('af_ref_code') || '';
+    const data = await api(endpoint, { method: 'POST', body: JSON.stringify({ email, password, refCode }) });
     token = data.token;
     localStorage.setItem('af_token', token);
     user = data.user;
@@ -1195,9 +1212,253 @@ function triggerBlobDownload(blob, filename) {
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }
 
+function updateBatchUI() {
+  const bar = $('batchBar');
+  if (!bar) return;
+  if (batchFiles.length > 1) {
+    bar.style.display = 'flex';
+    $('batchCountLabel').textContent = `${batchFiles.length} Photos Queued for Bulk ZIP`;
+  } else {
+    bar.style.display = 'none';
+  }
+  syncBatchDownloadLabel();
+}
+
+function syncBatchDownloadLabel() {
+  if (batchFiles.length <= 1) return;
+  const isPdfDoc = activeMode === 'scanner' && (DOC_PRESETS.find((d) => d.id === selectedDocId)?.isPdf);
+  if (isPdfDoc) {
+    $('downloadBtn').textContent = `Download ${batchFiles.length}-Page Clean PDF (1 Credit)`;
+  } else if (activeMode === 'nocrop') {
+    $('downloadBtn').textContent = `Download Free ${batchFiles.length}-Photo ZIP (0 Credits)`;
+  } else {
+    $('downloadBtn').textContent = `Download ${batchFiles.length}-Photo Clean ZIP (${batchFiles.length} Credits)`;
+  }
+}
+
+async function processSingleImageForBatch(img, index) {
+  const pad = String(index + 1).padStart(2, '0');
+  const stats = analyzeImage(img);
+
+  if (activeMode === 'nocrop') {
+    const preset = NOCROP_PRESETS.find((p) => p.id === selectedNoCropId) || NOCROP_PRESETS[0];
+    const c = renderNoCropCanvas(img, preset, selectedNoCropFill);
+    const packed = await exportCanvasBlob(c, { format: 'jpeg', quality: 0.96 });
+    return { name: `${pad}-${preset.id}-${selectedNoCropFill}.jpg`, blob: packed.blob };
+  }
+
+  if (activeMode === 'custom') {
+    const c = renderCustomCropCanvas(img, customState);
+    const packed = await exportDecimalKBBlob(c, {
+      targetKB: customState.targetKB,
+      minPossible: customState.minPossible,
+      autoScale: customState.autoScale,
+      format: customState.format
+    });
+    return { name: `${pad}-${packed.width}x${packed.height}-${packed.kb}KB.${packed.ext}`, blob: packed.blob };
+  }
+
+  if (activeMode === 'scanner') {
+    const preset = DOC_PRESETS.find((p) => p.id === selectedDocId) || DOC_PRESETS[0];
+    const c = renderDocumentScanCanvas(img, preset);
+    const packed = await exportExactKBBlob(c, { minKB: preset.minKB, maxKB: preset.maxKB });
+    return { name: `${pad}-scan-${preset.id}-${packed.kb}KB.jpg`, blob: packed.blob };
+  }
+
+  if (activeMode === 'product') {
+    const preset = PRODUCT_PRESETS.find((p) => p.id === selectedProductId) || PRODUCT_PRESETS[0];
+    const cutout = await getProductCutoutMask(img);
+    const prof = generatePsychologyProfile(stats, 0);
+    const polished = renderProcessedCanvas(img, prof, { maxEdge: 1600, watermark: false });
+    const stage = composeProductStageCanvas(polished, cutout, preset);
+    const packed = await exportCanvasBlob(stage, { format: preset.format, quality: 0.96 });
+    return { name: `${pad}-${preset.id}.${packed.ext}`, blob: packed.blob };
+  }
+
+  if (activeMode === 'studio') {
+    const prof = generatePsychologyProfile(stats, activeStudioSeed);
+    const hd = renderProcessedCanvas(img, prof, { maxEdge: 0, watermark: false });
+    const mask = selectedDslrMode !== 'original' ? await getPersonMaskCanvas(img) : null;
+    const comp = composeDslrStudioCanvas(hd, mask, selectedDslrMode);
+    const packed = await exportCanvasBlob(comp, { format: 'jpeg', quality: 0.96 });
+    return { name: `${pad}-studio-${selectedDslrMode}.jpg`, blob: packed.blob };
+  }
+
+  // Passport / Exam / Signature
+  const preset = PASSPORT_PRESETS.find((p) => p.id === selectedPassportId) || PASSPORT_PRESETS[0];
+  if (preset.type === 'signature') {
+    const sig = renderSignatureCanvas(img, preset);
+    const packed = await exportExactKBBlob(sig, { minKB: preset.minKB, maxKB: preset.maxKB });
+    return { name: `${pad}-${preset.id}-${packed.kb}KB.jpg`, blob: packed.blob };
+  }
+  const [mask, geom] = await Promise.all([
+    getPersonMaskCanvas(img),
+    detectPortraitGeometry(img, stats?.vision)
+  ]);
+  geom.origW = img.naturalWidth;
+  geom.origH = img.naturalHeight;
+  const stamp = {
+    enabled: stampEnabled,
+    name: $('stampNameInput')?.value || '',
+    date: $('stampDateInput')?.value || ''
+  };
+  const baseProf = generatePsychologyProfile(stats, 0);
+  const polished = renderProcessedCanvas(img, baseProf, { maxEdge: 1400, watermark: false });
+  const out = composePassportCanvas(polished, mask, geom, preset, selectedPassportBg, makePrintSheet, stamp);
+  const sizeOpts = makePrintSheet ? { minKB: 0, maxKB: 0, quality: 0.96 } : { minKB: preset.minKB, maxKB: preset.maxKB };
+  const packed = await exportExactKBBlob(out, sizeOpts);
+  return { name: `${pad}-${preset.id}${makePrintSheet ? '-4x6sheet' : ''}-${packed.kb}KB.jpg`, blob: packed.blob };
+}
+
+async function handleBatchSelection(fileList) {
+  const valid = Array.from(fileList || []).filter((f) => f.type.startsWith('image/')).slice(0, 25);
+  if (!valid.length) { toast('Please pick at least 2 valid image files.'); return; }
+  if (valid.length === 1) {
+    batchFiles = [];
+    updateBatchUI();
+    loadFile(valid[0]);
+    return;
+  }
+  batchFiles = valid;
+  loadFile._keepBatch = true;
+  loadFile(valid[0]);
+  setTimeout(() => { loadFile._keepBatch = false; }, 100);
+  updateBatchUI();
+  toast(`Bulk Mode active: ${valid.length} photos queued!`);
+}
+
+if ($('batchUploadBtn')) {
+  $('batchUploadBtn').addEventListener('click', (e) => {
+    e.stopPropagation();
+    $('batchFileInput').click();
+  });
+}
+if ($('addBatchBtn')) $('addBatchBtn').addEventListener('click', () => $('batchFileInput').click());
+if ($('switchBatchBtn')) $('switchBatchBtn').addEventListener('click', () => $('batchFileInput').click());
+if ($('clearBatchBtn')) {
+  $('clearBatchBtn').addEventListener('click', () => {
+    batchFiles = [];
+    updateBatchUI();
+    if (loadedImg) runActiveMode();
+    toast('Exited Bulk Mode.');
+  });
+}
+if ($('batchFileInput')) {
+  $('batchFileInput').addEventListener('change', (e) => {
+    handleBatchSelection(e.target.files);
+    e.target.value = '';
+  });
+}
+
+// Referral UI wiring
+if ($('refSignInBtn')) $('refSignInBtn').addEventListener('click', () => openAuth('register'));
+if ($('copyRefBtn')) {
+  $('copyRefBtn').addEventListener('click', async () => {
+    const link = $('refLinkInput')?.value || '';
+    if (!link) return;
+    trackVisitEvent('referral_share', 'copy');
+    try {
+      await navigator.clipboard.writeText(link);
+      toast('Referral link copied! Share it to earn +25 free credits.');
+    } catch {
+      $('refLinkInput').select();
+      document.execCommand('copy');
+      toast('Referral link copied!');
+    }
+  });
+}
+if ($('waRefBtn')) {
+  $('waRefBtn').addEventListener('click', () => {
+    const link = $('refLinkInput')?.value || '';
+    if (!link) return;
+    trackVisitEvent('referral_share', 'whatsapp');
+    const msg = `Fix Passport 8-Photo Sheets, UPSC/OJAS 15KB photos, 200KB PDFs & Amazon/Meesho product cutouts right in your browser (100% private, zero upload). Use my link to get +25 FREE bonus credits on your first pack: ${link}`;
+    window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank', 'noopener');
+  });
+}
+
 $('downloadBtn').addEventListener('click', async () => {
   if (!loadedImg) return;
+  const btn = $('downloadBtn');
+  const prevLabel = btn.textContent;
 
+  // BULK BATCH MODE (2 to 25 Photos -> 1 ZIP, or 1 Multi-Page PDF)
+  if (batchFiles.length > 1) {
+    const isPdfDoc = activeMode === 'scanner' && (DOC_PRESETS.find((d) => d.id === selectedDocId)?.isPdf);
+    const isFreeBatch = activeMode === 'nocrop';
+    const creditsNeeded = isFreeBatch ? 0 : (isPdfDoc ? 1 : batchFiles.length);
+
+    if (creditsNeeded > 0) {
+      if (!user) { openAuth('login'); toast(`Sign in to export ${batchFiles.length} clean files.`); return; }
+      if (user.credits < creditsNeeded) {
+        $('packsSection').scrollIntoView({ behavior: 'smooth' });
+        toast(`Need ${creditsNeeded} credits for this ${batchFiles.length}-photo batch (you have ${user.credits}).`);
+        return;
+      }
+    }
+
+    btn.disabled = true;
+    try {
+      if (isPdfDoc) {
+        const preset = DOC_PRESETS.find((d) => d.id === selectedDocId) || DOC_PRESETS[0];
+        setAiStatus(`Decoding ${batchFiles.length} pages for clean A4 PDF...`);
+        const imgs = [];
+        for (let i = 0; i < batchFiles.length; i++) {
+          imgs.push(await decodeImageFile(batchFiles[i]));
+        }
+        const pdfRes = await buildExactKBPdfBlob(imgs, preset, (s) => setAiStatus(s));
+        const res = await api('/api/credits/spend', {
+          method: 'POST',
+          body: JSON.stringify({ dna: `BATCH-PDF-${imgs.length}P`, count: 1 })
+        });
+        user.credits = res.credits;
+        updateWalletUI();
+        trackVisitEvent('batch_zip', `pdf:${imgs.length}`);
+        triggerBlobDownload(pdfRes.blob, `AuraFramePro-${preset.id}-${imgs.length}pages.pdf`);
+        toast(`Downloaded ${imgs.length}-page PDF (${pdfRes.kb} KB)! Credits left: ${user.credits}`);
+        return;
+      }
+
+      // Process every file locally FIRST so failed decodes never waste a credit
+      const entries = [];
+      for (let i = 0; i < batchFiles.length; i++) {
+        setAiStatus(`Processing photo ${i + 1} of ${batchFiles.length} locally on your device...`);
+        btn.textContent = `Processing ${i + 1}/${batchFiles.length}...`;
+        const im = await decodeImageFile(batchFiles[i]);
+        const entry = await processSingleImageForBatch(im, i);
+        entries.push(entry);
+      }
+
+      if (creditsNeeded > 0) {
+        btn.textContent = `Unlocking ${entries.length} Clean Files...`;
+        const res = await api('/api/credits/spend', {
+          method: 'POST',
+          body: JSON.stringify({ dna: `BATCH-${activeMode.toUpperCase()}-${entries.length}`, count: entries.length })
+        });
+        user.credits = res.credits;
+        updateWalletUI();
+      }
+
+      const zipOut = await createZipFromEntries(entries, (s) => setAiStatus(s));
+      trackVisitEvent('batch_zip', `${activeMode}:${entries.length}`);
+      triggerBlobDownload(zipOut.blob, `AuraFramePro-Batch-${activeMode}-${entries.length}files.zip`);
+      toast(
+        creditsNeeded > 0
+          ? `ZIP downloaded (${entries.length} files, ${zipOut.kb} KB)! Credits left: ${user.credits}`
+          : `Free ZIP downloaded (${entries.length} files, ${zipOut.kb} KB)!`
+      );
+    } catch (err) {
+      toast(err?.message || 'Batch export failed.');
+    } finally {
+      setAiStatus('');
+      btn.disabled = false;
+      btn.textContent = prevLabel;
+      syncBatchDownloadLabel();
+    }
+    return;
+  }
+
+  // SINGLE FILE EXPORT
   if (latestExportMeta.free && latestCleanCanvas) {
     const packed = await exportCanvasBlob(latestCleanCanvas, { format: 'jpeg', quality: 0.96 });
     triggerBlobDownload(packed.blob, latestExportMeta.filename);
@@ -1212,14 +1473,12 @@ $('downloadBtn').addEventListener('click', async () => {
     return;
   }
 
-  const btn = $('downloadBtn');
-  const prevLabel = btn.textContent;
   btn.disabled = true;
   btn.textContent = 'Unlocking Clean Export...';
   try {
     const res = await api('/api/credits/spend', {
       method: 'POST',
-      body: JSON.stringify({ dna: latestExportMeta.dna || 'EXPORT' })
+      body: JSON.stringify({ dna: latestExportMeta.dna || 'EXPORT', count: 1 })
     });
     user.credits = res.credits;
     updateWalletUI();
@@ -1311,6 +1570,10 @@ document.querySelectorAll('.seo-launch').forEach((card) => {
 // Apply static SEO page config first, then optional URL query overrides
 const pageCfg = window.__AF_PAGE_CONFIG__ || null;
 const params = new URLSearchParams(window.location.search);
+const incomingRef = (params.get('ref') || '').trim().toUpperCase();
+if (incomingRef && /^[A-Z0-9-]{4,24}$/.test(incomingRef)) {
+  localStorage.setItem('af_ref_code', incomingRef);
+}
 if (params.get('payment') === 'success') {
   toast('Payment received! Syncing your credits...');
   window.history.replaceState({}, '', window.location.pathname);

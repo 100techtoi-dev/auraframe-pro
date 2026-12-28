@@ -1361,3 +1361,46 @@ export async function exportDecimalKBBlob(canvas, opts = {}) {
     scaled
   };
 }
+
+// ==========================================
+// STEP 3: CLIENT-SIDE BULK ZIP PACKER (JSZIP 3.10.2 MIT, LAZY-LOADED)
+// ==========================================
+const JSZIP_URL = 'https://cdn.jsdelivr.net/npm/jszip@3.10.2/dist/jszip.min.js';
+let jsZipPromise = null;
+
+function getJSZip(onStatus) {
+  if (window.JSZip) return Promise.resolve(window.JSZip);
+  if (!jsZipPromise) {
+    jsZipPromise = new Promise((resolve, reject) => {
+      if (onStatus) onStatus('Loading local ZIP packer (MIT, cached once)...');
+      const s = document.createElement('script');
+      s.src = JSZIP_URL;
+      s.async = true;
+      s.onload = () => (window.JSZip ? resolve(window.JSZip) : reject(new Error('JSZip failed to load')));
+      s.onerror = () => {
+        jsZipPromise = null;
+        reject(new Error('Could not load ZIP library'));
+      };
+      document.head.appendChild(s);
+    });
+  }
+  return jsZipPromise;
+}
+
+export async function createZipFromEntries(entries, onStatus) {
+  const JSZip = await getJSZip(onStatus);
+  const zip = new JSZip();
+  for (const item of entries) {
+    zip.file(item.name, item.blob);
+  }
+  if (onStatus) onStatus(`Bundling ${entries.length} clean files into ZIP...`);
+  const blob = await zip.generateAsync(
+    { type: 'blob', compression: 'DEFLATE', compressionOptions: { level: 6 } },
+    (meta) => {
+      if (onStatus && typeof meta.percent === 'number') {
+        onStatus(`Creating ZIP archive: ${Math.round(meta.percent)}%`);
+      }
+    }
+  );
+  return { blob, kb: +(blob.size / 1024).toFixed(1) };
+}

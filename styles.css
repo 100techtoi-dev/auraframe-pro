@@ -639,3 +639,54 @@ footer { text-align: center; color: var(--muted); font-size: 12px; padding: 16px
   border-color: var(--accent, #a78bfa);
   color: #fff;
 }
+
+/* Step 3 (v16): Bulk Batch ZIP Bar & Referral Credit Card */
+.drop-actions {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+}
+.batch-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(167,139,250,0.14);
+  border: 1px solid rgba(167,139,250,0.42);
+}
+.batch-bar strong {
+  font-size: 13px;
+  color: #f8fafc;
+}
+.ref-box {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.ref-link-row {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.ref-link-row input {
+  flex: 1;
+  min-width: 220px;
+  padding: 9px 11px;
+  border-radius: 10px;
+  border: 1px solid rgba(255,255,255,0.18);
+  background: rgba(0,0,0,0.34);
+  color: #e2e8f0;
+  font-size: 12.5px;
+  font-family: monospace;
+}
+.ref-stats {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
