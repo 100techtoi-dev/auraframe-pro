@@ -1672,11 +1672,7 @@ function trackVisitEvent(eventName = 'page_view', detail = '') {
       timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || ''
     });
     const url = `${API_BASE}/api/track`;
-    if (navigator.sendBeacon) {
-      navigator.sendBeacon(url, new Blob([payload], { type: 'application/json' }));
-    } else {
-      fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: payload, keepalive: true }).catch(() => {});
-    }
+    fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: payload, keepalive: true, mode: 'cors', credentials: 'omit' }).catch(() => {});
   } catch {}
 }
 if (!sessionStorage.getItem('af_visit_logged')) {
