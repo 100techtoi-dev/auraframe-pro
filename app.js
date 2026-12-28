@@ -1,4 +1,4 @@
-import { analyzeImage, generatePsychologyProfile, renderProcessedCanvas, lastRenderStats, refineVisionWithNativeDetector } from './engine.js';
+import { analyzeImage, generatePsychologyProfile, renderProcessedCanvas, lastRenderStats, refineVisionWithNativeDetector, mountInstantLookStrip, highlightActiveLook } from './engine.js';
 
 const API_BASE = 'https://auraframe-pro-api-production.up.railway.app';
 
@@ -86,6 +86,7 @@ function drawSplitComparison() {
 
 function applyProfile(seed) {
   if (!loadedImg || !imgStats) return;
+  highlightActiveLook(seed);
   currentProfile = generatePsychologyProfile(imgStats, seed);
   enhancedPreviewCanvas = renderProcessedCanvas(loadedImg, currentProfile, {
     maxEdge: 760,
@@ -117,6 +118,14 @@ function loadFile(file) {
     URL.revokeObjectURL(url);
     loadedImg = img;
     imgStats = analyzeImage(img);
+    mountInstantLookStrip(img, imgStats, 0, (s) => applyProfile(s));
+    trackVisitEvent("photo_loaded");
+    refineVisionWithNativeDetector(img, imgStats, () => {
+      if (loadedImg === img) {
+        mountInstantLookStrip(img, imgStats, currentProfile?.seed || 0, (s) => applyProfile(s));
+        applyProfile(currentProfile?.seed || 0);
+      }
+    });
     $('dropzone').style.display = 'none';
     $('stageWrap').classList.add('active');
     $('splitSlider').value = '100';
@@ -289,3 +298,27 @@ if (params.get('payment') === 'success') {
   window.history.replaceState({}, '', window.location.pathname);
 }
 refreshMe();
+
+
+// Lightweight self-hosted visitor analytics (zero photos, zero 3rd-party trackers)
+function trackVisitEvent(eventName = "page_view") {
+  try {
+    const payload = JSON.stringify({
+      event: eventName,
+      path: location.pathname || "/",
+      referrer: document.referrer || "",
+      screen: `${window.screen?.width || 0}x${window.screen?.height || 0}`,
+      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || ""
+    });
+    const url = `${API_BASE}/api/track`;
+    if (navigator.sendBeacon) {
+      navigator.sendBeacon(url, new Blob([payload], { type: "application/json" }));
+    } else {
+      fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: payload, keepalive: true }).catch(() => {});
+    }
+  } catch {}
+}
+if (!sessionStorage.getItem("af_visit_logged")) {
+  sessionStorage.setItem("af_visit_logged", "1");
+  trackVisitEvent("page_view");
+}

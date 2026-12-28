@@ -1529,8 +1529,8 @@ export function mountInstantLookStrip(img, stats, activeSeed, onPickLook) {
     wrap.id = 'instantLookStrip';
     wrap.className = 'look-strip-wrap';
     const anchor =
-      document.querySelector('#cues, .cues, .chips, #dnaLine, .dna-line, .controls, .actions') ||
-      document.querySelector('#studioSection, main section.card');
+      document.querySelector('#cues, .cues, .chips, #dnaInfo, .controls, .actions') ||
+      document.querySelector('#stageWrap, #studioSection, main section.card');
     if (anchor && anchor.parentNode) {
       if (anchor.matches('#studioSection, main section.card')) anchor.appendChild(wrap);
       else anchor.parentNode.insertBefore(wrap, anchor);
