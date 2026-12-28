@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#0b0f19" />
+  <title>Rotate PDF Pages 90° / 180° / 270° Permanently Offline (Free) — AuraFrame Pro</title>
+  <meta name="description" content="Fix sideways or upside-down scanned PDF pages permanently inside your browser. Rotate all pages or specific page numbers with zero upload and zero watermark." />
+  <meta name="keywords" content="rotate pdf pages permanently free, fix sideways pdf offline, rotate specific pages in pdf without upload" />
+  <link rel="canonical" href="https://auraframe-pro-api-production.up.railway.app/rotate-pdf-pages-offline.html" />
+
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="AuraFrame Pro" />
+  <meta property="og:title" content="Rotate PDF Pages 90° / 180° / 270° Permanently Offline (Free) — AuraFrame Pro" />
+  <meta property="og:description" content="Fix sideways or upside-down scanned PDF pages permanently inside your browser. Rotate all pages or specific page numbers with zero upload and zero watermark." />
+  <meta property="og:url" content="https://auraframe-pro-api-production.up.railway.app/rotate-pdf-pages-offline.html" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Rotate PDF Pages 90° / 180° / 270° Permanently Offline (Free) — AuraFrame Pro" />
+  <meta name="twitter:description" content="Fix sideways or upside-down scanned PDF pages permanently inside your browser. Rotate all pages or specific page numbers with zero upload and zero watermark." />
+
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="./styles.css" />
+
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"Rotate PDF Offline (Free) — AuraFrame Pro","applicationCategory":"UtilitiesApplication","operatingSystem":"Web, Android, iOS, Windows, macOS","url":"https://auraframe-pro-api-production.up.railway.app/rotate-pdf-pages-offline.html","offers":{"@type":"Offer","price":"0","priceCurrency":"INR"}}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"Will the rotation stay saved when I open the PDF in Adobe Reader or Chrome?","acceptedAnswer":{"@type":"Answer","text":"Yes—this writes the permanent rotation angle directly into the PDF file structure."}},{"@type":"Question","name":"Can I rotate only page 3 of a 10-page document?","acceptedAnswer":{"@type":"Answer","text":"Yes—type 3 in the Pages box and only page 3 will be rotated."}}]}</script>
+  <script>window.__AF_WAVE2_CONFIG__ = {"tool":"pdf_rotate","free":true};</script>
+</head>
+<body>
+  <header>
+    <a class="brand" href="./" style="text-decoration:none; color:inherit">
+      <img src="./icon.svg" alt="AuraFrame Pro" />
+      <span>AuraFrame Pro</span>
+      <span class="badge">100% Free • Offline</span>
+    </a>
+    <div class="wallet-bar">
+      <span id="creditPill" class="pill">Credits: 0</span>
+      <button id="buyBtn" class="btn btn-primary" type="button">Buy Credits (₹99)</button>
+      <button id="authBtn" class="btn" type="button">Sign In</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="card hero">
+      <div>
+        <h1>Rotate PDF Pages Permanently Offline (100% Free)</h1>
+        <p>Fix sideways or upside-down scanned PDFs permanently in 1 tap. Rotate every page or target only specific page numbers locally inside your browser — 100% free.</p>
+      </div>
+      <a class="btn" href="./tools.html">All 56 Tools</a>
+    </section>
+
+    <section class="card">
+      
+        <input id="fileInput" type="file" accept="application/pdf"  hidden />
+        <div id="dropzone" class="dropzone">
+          <strong>Tap to Upload Sideways or Upside-Down PDF</strong>
+          <div class="sub" style="margin-top:6px">100% free • Permanent lossless rotation • Zero cloud upload</div>
+        </div>
+
+        <div id="aiStatusBar" class="ai-status" style="display:none"></div>
+
+        <div id="workArea" style="display:none; margin-top:14px">
+          <div id="fileListBox"></div>
+          <div id="pdfMetaSummary" class="sub" style="margin-bottom:10px; color:#e2e8f0"></div>
+          
+      <div class="custom-controls-grid">
+        <div class="field-box">
+          <label for="rotateAngleSelect">Rotation Angle</label>
+          <select id="rotateAngleSelect">
+            <option value="90">90° Clockwise (Right)</option>
+            <option value="180">180° Flip Upside-Down</option>
+            <option value="270">90° Counter-Clockwise (Left)</option>
+          </select>
+        </div>
+        <div class="field-box">
+          <label for="rotateRangeInput">Pages (Leave blank = All Pages)</label>
+          <input id="rotateRangeInput" class="w2-field-input" type="text" placeholder="All pages, or e.g. 2, 4-5" />
+        </div>
+      </div>
+          <div id="complianceRow" class="compliance-row" style="display:none"></div>
+          <div id="previewWrap" class="compare-box" style="display:none"><canvas id="previewCanvas"></canvas></div>
+          <div class="controls" style="margin-top:12px">
+            <button class="btn" type="button" onclick="document.getElementById('fileInput').click()">Pick Another File</button>
+            <button id="actionBtn" class="btn btn-ok" type="button">Rotate &amp; Download PDF (100% Free)</button>
+          </div>
+        </div>
+      
+    </section>
+
+    <section id="packsSection" class="card">
+      <h2 style="margin:0 0 6px; font-size:18px">One Wallet Across All 56 Private Browser Tools — ₹99 for 100 Credits</h2>
+      <div class="sub" style="margin-bottom:14px">Use credits for Exact-KB PDF Compression, Permanent Flattened PDF Redaction, Aadhaar A4 Sheets, 25+ Country Passport Photos, 300/600 DPI PAN &amp; Amazon/Meesho Product Cutouts. Credits never expire.</div>
+      <div class="packs" style="max-width:420px">
+        <div class="pack featured">
+          <div class="sub" style="color:var(--accent)">ALL-IN-ONE PACK • NO SUBSCRIPTION</div>
+          <div class="price">₹99 <span class="sub" style="font-weight:500">+ GST / local taxes</span></div>
+          <div><strong>100 Credits</strong> • ₹0.99 / Pro export</div>
+          <div class="sub">Secured by Dodo Payments. National GST or international VAT/FX handled automatically.</div>
+          <button class="btn btn-primary pack-buy" data-pack="pack_100" type="button">Buy 100 Credits</button>
+        </div>
+      </div>
+    </section>
+
+    <section id="referralSection" class="card">
+      <div class="ref-box">
+        <div>
+          <h2 style="margin:0 0 4px; font-size:18px">Invite a Friend — Both Get +25 Free HD Credits</h2>
+          <div class="sub">Share your personal link. When a friend buys their first ₹99 pack, both wallets get +25 bonus credits automatically.</div>
+        </div>
+        <div id="refLoggedOut">
+          <button id="refSignInBtn" class="btn btn-primary" type="button">Sign In / Create Wallet to Get Your Referral Link</button>
+        </div>
+        <div id="refLoggedIn" style="display:none">
+          <div class="ref-link-row">
+            <input id="refLinkInput" type="text" readonly value="" />
+            <button id="copyRefBtn" class="btn btn-primary" type="button">Copy Link</button>
+            <button id="waRefBtn" class="btn" type="button">Share on WhatsApp</button>
+          </div>
+          <div class="ref-stats" style="margin-top:8px">
+            <span id="refFriendsStat" class="pill">Friends Joined: 0</span>
+            <span id="refBonusStat" class="pill">Bonus Credits Earned: 0</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2 style="margin:0 0 6px; font-size:18px">Tool Specifications &amp; Security</h2>
+      <table class="spec-table">
+        <tbody>
+          <tr><th style="width:34%">Lossless Rotation</th><td>Updates PDF page orientation flags without degrading image/text quality</td></tr>
+          <tr><th style="width:34%">Selective Pages</th><td>Rotate all pages at once or specify exact sideways page numbers</td></tr>
+          <tr><th style="width:34%">100% Free &amp; Private</th><td>Zero watermark, zero account, zero file upload</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section class="card">
+      <h2 style="margin:0 0 10px; font-size:17px">Frequently Asked Questions</h2>
+      <div class="faq-list">
+        <details><summary>Will the rotation stay saved when I open the PDF in Adobe Reader or Chrome?</summary><p>Yes—this writes the permanent rotation angle directly into the PDF file structure.</p></details>
+        <details><summary>Can I rotate only page 3 of a 10-page document?</summary><p>Yes—type 3 in the Pages box and only page 3 will be rotated.</p></details>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2 style="margin:0 0 4px; font-size:16px">More Offline PDF, Privacy &amp; Global Photo Tools</h2>
+      <div class="hub-links">
+        <a class="hub-link" style="border-color:var(--accent,#a78bfa)" href="./tools.html">Browse All 56 Global &amp; PDF Tools →</a>
+        <a class="hub-link" href="./">Passport &amp; Photo Studio</a>
+        <a class="hub-link" href="./merge-pdf-offline-free.html">Merge PDF Offline (Free)</a>
+        <a class="hub-link" href="./split-extract-pdf-pages.html">Split &amp; Extract PDF Pages</a>
+        <a class="hub-link" href="./add-page-numbers-pdf-offline.html">Add PDF Page Numbers (Free)</a>
+        <a class="hub-link" href="./remove-pdf-metadata-offline.html">Remove PDF Metadata (Free)</a>
+        <a class="hub-link" href="./remove-exif-gps-metadata.html">Remove EXIF &amp; GPS (Free)</a>
+        <a class="hub-link" href="./kyc-watermark-aadhaar-pan.html">KYC Watermark ID (Free)</a>
+        <a class="hub-link" href="./compress-pdf-exact-kb.html">Compress PDF to Exact KB</a>
+        <a class="hub-link" href="./compress-pdf-under-100kb.html">Compress PDF Under 100 KB</a>
+        <a class="hub-link" href="./compress-pdf-under-200kb.html">Compress PDF Under 200 KB</a>
+        <a class="hub-link" href="./compress-pdf-under-500kb.html">Compress PDF Under 500 KB</a>
+      </div>
+    </section>
+  </main>
+
+  <div id="authModal" class="modal-bg">
+    <div class="modal">
+      <h3 id="authTitle" style="margin:0">Sign In to Credit Wallet</h3>
+      <div class="sub">Your wallet syncs credits securely. Your files never leave this device.</div>
+      <input id="emailInput" type="email" placeholder="you@example.com" autocomplete="email" />
+      <input id="passInput" type="password" placeholder="Password (min 6 chars)" autocomplete="current-password" />
+      <button id="authSubmitBtn" class="btn btn-primary" type="button">Sign In</button>
+      <button id="authSwitchBtn" class="btn" type="button">Need an account? Create Wallet</button>
+      <button id="authCloseBtn" class="btn" type="button">Close</button>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <footer>
+    AuraFrame Pro • 100% Zero-Upload Offline Browser Engine • Payments secured by Dodo Payments
+    <div style="margin-top:8px; display:flex; gap:14px; justify-content:center; flex-wrap:wrap">
+      <a href="./tools.html" style="color:var(--muted)">All Tools Directory</a>
+      <a href="./privacy.html" style="color:var(--muted)">Privacy Policy</a>
+      <a href="./terms.html" style="color:var(--muted)">Terms of Service</a>
+      <a href="./refund.html" style="color:var(--muted)">Refund Policy</a>
+      <a href="mailto:auraframepro@gmail.com" style="color:var(--muted)">Support</a>
+    </div>
+  </footer>
+
+  <script type="module" src="./pdf-suite-app.js"></script>
+</body>
+</html>

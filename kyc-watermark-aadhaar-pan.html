@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#0b0f19" />
+  <title>Add &quot;For KYC Only&quot; Diagonal Watermark to Aadhaar &amp; PAN Offline Free — AuraFrame Pro</title>
+  <meta name="description" content="Protect your Aadhaar, PAN, Passport, or Driving Licence copy from misuse by stamping a clean diagonal &quot;For KYC Only + Date&quot; watermark locally inside your browser — 100% free, zero upload." />
+  <meta name="keywords" content="add kyc watermark to aadhaar online offline, watermark pan card for bank kyc free, stamp purpose and date on id copy safe" />
+  <link rel="canonical" href="https://auraframe-pro-api-production.up.railway.app/kyc-watermark-aadhaar-pan.html" />
+
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="AuraFrame Pro" />
+  <meta property="og:title" content="Add &quot;For KYC Only&quot; Diagonal Watermark to Aadhaar &amp; PAN Offline Free — AuraFrame Pro" />
+  <meta property="og:description" content="Protect your Aadhaar, PAN, Passport, or Driving Licence copy from misuse by stamping a clean diagonal &quot;For KYC Only + Date&quot; watermark locally inside your browser — 100% free, zero upload." />
+  <meta property="og:url" content="https://auraframe-pro-api-production.up.railway.app/kyc-watermark-aadhaar-pan.html" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Add &quot;For KYC Only&quot; Diagonal Watermark to Aadhaar &amp; PAN Offline Free — AuraFrame Pro" />
+  <meta name="twitter:description" content="Protect your Aadhaar, PAN, Passport, or Driving Licence copy from misuse by stamping a clean diagonal &quot;For KYC Only + Date&quot; watermark locally inside your browser — 100% free, zero upload." />
+
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="./styles.css" />
+
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"KYC Watermark ID (Free) — AuraFrame Pro","applicationCategory":"UtilitiesApplication","operatingSystem":"Web, Android, iOS, Windows, macOS","url":"https://auraframe-pro-api-production.up.railway.app/kyc-watermark-aadhaar-pan.html","offers":{"@type":"Offer","price":"0","priceCurrency":"INR"}}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"Why should I add a KYC watermark before sharing my Aadhaar or PAN?","acceptedAnswer":{"@type":"Answer","text":"Stamping \"FOR JIO SIM KYC ONLY • DD/MM/YYYY\" diagonally across the card prevents anyone from reusing your photocopy for unauthorized loans, bank accounts, or SIM activations."}},{"@type":"Question","name":"Is it safe to put my Aadhaar card here?","acceptedAnswer":{"@type":"Answer","text":"Yes—this tool runs 100% locally in your browser memory. Zero bytes of your ID photo are transmitted over the internet."}}]}</script>
+  <script>window.__AF_WAVE2_CONFIG__ = {"tool":"kyc_watermark","free":true};</script>
+</head>
+<body>
+  <header>
+    <a class="brand" href="./" style="text-decoration:none; color:inherit">
+      <img src="./icon.svg" alt="AuraFrame Pro" />
+      <span>AuraFrame Pro</span>
+      <span class="badge">100% Free • Offline</span>
+    </a>
+    <div class="wallet-bar">
+      <span id="creditPill" class="pill">Credits: 0</span>
+      <button id="buyBtn" class="btn btn-primary" type="button">Buy Credits (₹99)</button>
+      <button id="authBtn" class="btn" type="button">Sign In</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="card hero">
+      <div>
+        <h1>Add &quot;For KYC Only&quot; Watermark to Aadhaar / PAN (100% Free)</h1>
+        <p>Never hand over a clean unprotected copy of your Aadhaar, PAN, or Passport to a broker, hotel, or SIM agent. Stamp a diagonal purpose + date watermark across your ID 100% offline — free forever.</p>
+      </div>
+      <a class="btn" href="./tools.html">All 56 Tools</a>
+    </section>
+
+    <section class="card">
+      
+        <input id="fileInput" type="file" accept="image/*"  hidden />
+        <div id="dropzone" class="dropzone">
+          <strong>Tap to Upload Aadhaar, PAN, or ID Photo</strong>
+          <div class="sub" style="margin-top:6px">100% offline &amp; free • Your ID card NEVER leaves your device</div>
+        </div>
+
+        <div id="aiStatusBar" class="ai-status" style="display:none"></div>
+
+        <div id="workArea" style="display:none; margin-top:14px">
+          <div id="fileListBox"></div>
+          <div id="pdfMetaSummary" class="sub" style="margin-bottom:10px; color:#e2e8f0"></div>
+          
+      <div class="custom-controls-grid">
+        <div class="field-box">
+          <label for="kycTextInput">Purpose Text</label>
+          <input id="kycTextInput" class="w2-field-input" type="text" maxlength="48" value="FOR BANK KYC ONLY" />
+        </div>
+        <div class="field-box">
+          <label for="kycDateInput">Date Stamp</label>
+          <input id="kycDateInput" class="w2-field-input" type="text" maxlength="16" placeholder="DD/MM/YYYY" />
+        </div>
+        <div class="field-box">
+          <label for="kycColorInput">Ink Color</label>
+          <select id="kycColorInput">
+            <option value="#dc2626">Official Red</option>
+            <option value="#1d4ed8">Royal Blue</option>
+            <option value="#0f172a">Charcoal Black</option>
+          </select>
+        </div>
+        <div class="field-box">
+          <label for="kycOpacityInput">Opacity</label>
+          <input id="kycOpacityInput" type="range" min="0.14" max="0.65" step="0.02" value="0.34" style="width:100%" />
+        </div>
+      </div>
+      <div class="extra-row" style="margin-bottom:8px">
+        <label class="sheet-toggle"><input id="kycCleanToggle" type="checkbox" /><span>Also remove yellow lighting &amp; shadows</span></label>
+      </div>
+          <div id="complianceRow" class="compliance-row" style="display:none"></div>
+          <div id="previewWrap" class="compare-box" style="display:none"><canvas id="previewCanvas"></canvas></div>
+          <div class="controls" style="margin-top:12px">
+            <button class="btn" type="button" onclick="document.getElementById('fileInput').click()">Pick Another File</button>
+            <button id="actionBtn" class="btn btn-ok" type="button">Download Free Watermarked ID</button>
+          </div>
+        </div>
+      
+    </section>
+
+    <section id="packsSection" class="card">
+      <h2 style="margin:0 0 6px; font-size:18px">One Wallet Across All 56 Private Browser Tools — ₹99 for 100 Credits</h2>
+      <div class="sub" style="margin-bottom:14px">Use credits for Exact-KB PDF Compression, Permanent Flattened PDF Redaction, Aadhaar A4 Sheets, 25+ Country Passport Photos, 300/600 DPI PAN &amp; Amazon/Meesho Product Cutouts. Credits never expire.</div>
+      <div class="packs" style="max-width:420px">
+        <div class="pack featured">
+          <div class="sub" style="color:var(--accent)">ALL-IN-ONE PACK • NO SUBSCRIPTION</div>
+          <div class="price">₹99 <span class="sub" style="font-weight:500">+ GST / local taxes</span></div>
+          <div><strong>100 Credits</strong> • ₹0.99 / Pro export</div>
+          <div class="sub">Secured by Dodo Payments. National GST or international VAT/FX handled automatically.</div>
+          <button class="btn btn-primary pack-buy" data-pack="pack_100" type="button">Buy 100 Credits</button>
+        </div>
+      </div>
+    </section>
+
+    <section id="referralSection" class="card">
+      <div class="ref-box">
+        <div>
+          <h2 style="margin:0 0 4px; font-size:18px">Invite a Friend — Both Get +25 Free HD Credits</h2>
+          <div class="sub">Share your personal link. When a friend buys their first ₹99 pack, both wallets get +25 bonus credits automatically.</div>
+        </div>
+        <div id="refLoggedOut">
+          <button id="refSignInBtn" class="btn btn-primary" type="button">Sign In / Create Wallet to Get Your Referral Link</button>
+        </div>
+        <div id="refLoggedIn" style="display:none">
+          <div class="ref-link-row">
+            <input id="refLinkInput" type="text" readonly value="" />
+            <button id="copyRefBtn" class="btn btn-primary" type="button">Copy Link</button>
+            <button id="waRefBtn" class="btn" type="button">Share on WhatsApp</button>
+          </div>
+          <div class="ref-stats" style="margin-top:8px">
+            <span id="refFriendsStat" class="pill">Friends Joined: 0</span>
+            <span id="refBonusStat" class="pill">Bonus Credits Earned: 0</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2 style="margin:0 0 6px; font-size:18px">Tool Specifications &amp; Security</h2>
+      <table class="spec-table">
+        <tbody>
+          <tr><th style="width:34%">Prevents ID Misuse</th><td>Diagonal tiled purpose + date text cannot be cropped out cleanly</td></tr>
+          <tr><th style="width:34%">Optional Shadow Clean</th><td>Brightens dim phone photos of IDs into crisp flatbed white</td></tr>
+          <tr><th style="width:34%">Zero Upload Security</th><td>Sensitive ID documents never leave your browser — 100% Free</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section class="card">
+      <h2 style="margin:0 0 10px; font-size:17px">Frequently Asked Questions</h2>
+      <div class="faq-list">
+        <details><summary>Why should I add a KYC watermark before sharing my Aadhaar or PAN?</summary><p>Stamping &quot;FOR JIO SIM KYC ONLY • DD/MM/YYYY&quot; diagonally across the card prevents anyone from reusing your photocopy for unauthorized loans, bank accounts, or SIM activations.</p></details>
+        <details><summary>Is it safe to put my Aadhaar card here?</summary><p>Yes—this tool runs 100% locally in your browser memory. Zero bytes of your ID photo are transmitted over the internet.</p></details>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2 style="margin:0 0 4px; font-size:16px">More Offline PDF, Privacy &amp; Global Photo Tools</h2>
+      <div class="hub-links">
+        <a class="hub-link" style="border-color:var(--accent,#a78bfa)" href="./tools.html">Browse All 56 Global &amp; PDF Tools →</a>
+        <a class="hub-link" href="./">Passport &amp; Photo Studio</a>
+        <a class="hub-link" href="./merge-pdf-offline-free.html">Merge PDF Offline (Free)</a>
+        <a class="hub-link" href="./split-extract-pdf-pages.html">Split &amp; Extract PDF Pages</a>
+        <a class="hub-link" href="./rotate-pdf-pages-offline.html">Rotate PDF Offline (Free)</a>
+        <a class="hub-link" href="./add-page-numbers-pdf-offline.html">Add PDF Page Numbers (Free)</a>
+        <a class="hub-link" href="./remove-pdf-metadata-offline.html">Remove PDF Metadata (Free)</a>
+        <a class="hub-link" href="./remove-exif-gps-metadata.html">Remove EXIF &amp; GPS (Free)</a>
+        <a class="hub-link" href="./compress-pdf-exact-kb.html">Compress PDF to Exact KB</a>
+        <a class="hub-link" href="./compress-pdf-under-100kb.html">Compress PDF Under 100 KB</a>
+        <a class="hub-link" href="./compress-pdf-under-200kb.html">Compress PDF Under 200 KB</a>
+        <a class="hub-link" href="./compress-pdf-under-500kb.html">Compress PDF Under 500 KB</a>
+      </div>
+    </section>
+  </main>
+
+  <div id="authModal" class="modal-bg">
+    <div class="modal">
+      <h3 id="authTitle" style="margin:0">Sign In to Credit Wallet</h3>
+      <div class="sub">Your wallet syncs credits securely. Your files never leave this device.</div>
+      <input id="emailInput" type="email" placeholder="you@example.com" autocomplete="email" />
+      <input id="passInput" type="password" placeholder="Password (min 6 chars)" autocomplete="current-password" />
+      <button id="authSubmitBtn" class="btn btn-primary" type="button">Sign In</button>
+      <button id="authSwitchBtn" class="btn" type="button">Need an account? Create Wallet</button>
+      <button id="authCloseBtn" class="btn" type="button">Close</button>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <footer>
+    AuraFrame Pro • 100% Zero-Upload Offline Browser Engine • Payments secured by Dodo Payments
+    <div style="margin-top:8px; display:flex; gap:14px; justify-content:center; flex-wrap:wrap">
+      <a href="./tools.html" style="color:var(--muted)">All Tools Directory</a>
+      <a href="./privacy.html" style="color:var(--muted)">Privacy Policy</a>
+      <a href="./terms.html" style="color:var(--muted)">Terms of Service</a>
+      <a href="./refund.html" style="color:var(--muted)">Refund Policy</a>
+      <a href="mailto:auraframepro@gmail.com" style="color:var(--muted)">Support</a>
+    </div>
+  </footer>
+
+  <script type="module" src="./pdf-suite-app.js"></script>
+</body>
+</html>
