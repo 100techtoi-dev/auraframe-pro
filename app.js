@@ -1,4 +1,4 @@
-import { analyzeImage, generatePsychologyProfile, renderProcessedCanvas } from './engine.js';
+import { analyzeImage, generatePsychologyProfile, renderProcessedCanvas, lastRenderStats } from './engine.js';
 
 const API_BASE = 'https://auraframe-pro-api-production.up.railway.app';
 
@@ -102,7 +102,7 @@ function applyProfile(seed) {
     .map((c) => `<span class="chip">${c}</span>`)
     .join('');
   $('dnaInfo').textContent =
-    `${currentProfile.scene.strategy} • DNA: ${currentProfile.dna} • HD: ${loadedImg.naturalWidth}×${loadedImg.naturalHeight}`;
+    `${currentProfile.scene.strategy} • ${lastRenderStats.backend} (${lastRenderStats.ms}ms) • DNA: ${currentProfile.dna} • HD: ${loadedImg.naturalWidth}×${loadedImg.naturalHeight}`;
   drawSplitComparison();
 }
 

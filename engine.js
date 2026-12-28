@@ -1,4 +1,4 @@
-// AuraFrame Pro v2 — 100% Client-Side Scene-Aware Human Psychology Engine
+// AuraFrame Pro v3 — GPU WebGL2 Scene-Aware Human Psychology Engine (100% Client-Side)
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 
 function mulberry32(seed) {
@@ -114,15 +114,13 @@ export function analyzeImage(img) {
         }
         if ((hue <= 48 || hue >= 342) && sat > 0.36 && lit > 0.22) warmRichPx++;
         if ((hue <= 42 || hue >= 325) && sat > 0.32 && lit > 0.28 && lit < 0.82) sunsetWarmPx++;
-        if (sat > 0.65 && lit > 0.32 && (hue >= 175 && hue <= 335 || hue <= 35)) neonPx++;
+        if (sat > 0.65 && lit > 0.32 && ((hue >= 175 && hue <= 335) || hue <= 35)) neonPx++;
       } else if (inTop && l > 0.72 && sat < 0.18) {
-        // Bright overcast sky
         topSkyPx += 0.35;
       }
     }
   }
 
-  // Histogram percentiles
   const pctAt = (frac) => {
     const target = n * frac;
     let acc = 0;
@@ -138,15 +136,12 @@ export function analyzeImage(img) {
   const p85 = pctAt(0.85);
   const p98 = pctAt(0.98);
 
-  // Edge detail / sharpness metric
-  let edgeSum = 0;
-  let edgeN = 0;
+  let edgeSum = 0, edgeN = 0;
   for (let y = 1; y < h - 1; y += 2) {
     for (let x = 1; x < w - 1; x += 2) {
       const idx = y * w + x;
-      const gx = Math.abs(lumaGrid[idx + 1] - lumaGrid[idx - 1]);
-      const gy = Math.abs(lumaGrid[idx + w] - lumaGrid[idx - w]);
-      edgeSum += gx + gy;
+      edgeSum += Math.abs(lumaGrid[idx + 1] - lumaGrid[idx - 1]) +
+                 Math.abs(lumaGrid[idx + w] - lumaGrid[idx - w]);
       edgeN++;
     }
   }
@@ -229,7 +224,6 @@ export function generatePsychologyProfile(stats, seed = 0) {
   const moodIdx = isAuto ? 0 : (1 + ((seed >>> 0) % (MOOD_VARIATIONS.length - 1)));
   const mood = MOOD_VARIATIONS[moodIdx];
 
-  // Defaults — overridden dramatically per scene!
   let wbStrength = 0.28;
   let blackStretch = clamp(stats.p02 * 0.55, 0, 0.14);
   let whiteStretch = clamp((1 - stats.p98) * 0.55, 0, 0.16);
@@ -246,7 +240,6 @@ export function generatePsychologyProfile(stats, seed = 0) {
   let skinClarityMask = 0.7;
   let vignette = 0.10;
 
-  // 6-band HSL sculptor (defaults neutral)
   const hsl = {
     skinL: 0, skinS: 0,
     warmS: 0, warmL: 0,
@@ -269,7 +262,7 @@ export function generatePsychologyProfile(stats, seed = 0) {
       warmHighlights = 0.045;
       coolShadows = 0.008;
       clarity = 0.14;
-      skinClarityMask = 0.18; // keep skin silky smooth
+      skinClarityMask = 0.18;
       vignette = 0.08;
       hsl.skinL = 0.055;
       hsl.skinS = -0.04;
@@ -290,7 +283,7 @@ export function generatePsychologyProfile(stats, seed = 0) {
       warmHighlights = 0.04;
       coolShadows = 0.01;
       clarity = 0.16;
-      skinClarityMask = 0.15; // eyes/hair sharp, skin flattering
+      skinClarityMask = 0.15;
       vignette = 0.12;
       hsl.skinL = 0.045;
       hsl.skinS = -0.03;
@@ -298,17 +291,17 @@ export function generatePsychologyProfile(stats, seed = 0) {
       break;
 
     case 'night':
-      wbStrength = 0.08; // preserve authentic night ambiance
-      blackStretch = clamp(stats.p02 * 0.85, 0, 0.10); // anchor true deep blacks
+      wbStrength = 0.08;
+      blackStretch = clamp(stats.p02 * 0.85, 0, 0.10);
       whiteStretch = clamp((1 - stats.p98) * 0.45, 0, 0.16);
       exposure = clamp((0.28 - stats.p50) * 0.55, -0.05, 0.26);
-      shadowLift = 0.04; // DO NOT wash night shadows into gray!
-      highlightRoll = 0.16; // keep streetlamps/neon colorful, not clipped white
+      shadowLift = 0.04;
+      highlightRoll = 0.16;
       contrast = 0.22;
       vibrance = 0.30;
       warmHighlights = 0.03;
-      coolShadows = 0.055; // clean crisp midnight shadows
-      clarity = 0.06; // low clarity prevents amplifying night noise/grain
+      coolShadows = 0.055;
+      clarity = 0.06;
       skinClarityMask = 0.4;
       vignette = 0.14;
       hsl.neonS = 0.22;
@@ -317,7 +310,7 @@ export function generatePsychologyProfile(stats, seed = 0) {
       break;
 
     case 'sunset':
-      wbStrength = 0.04; // NEVER kill golden hour warmth!
+      wbStrength = 0.04;
       blackStretch = clamp(stats.p02 * 0.65, 0, 0.12);
       whiteStretch = clamp((1 - stats.p98) * 0.30, 0, 0.08);
       exposure = clamp((0.46 - stats.p50) * 0.45, -0.18, 0.18);
@@ -354,7 +347,7 @@ export function generatePsychologyProfile(stats, seed = 0) {
 
     case 'landscape':
       wbStrength = 0.22;
-      blackStretch = clamp(stats.p02 * 0.78, 0, 0.16); // natural dehaze
+      blackStretch = clamp(stats.p02 * 0.78, 0, 0.16);
       whiteStretch = clamp((1 - stats.p98) * 0.65, 0, 0.18);
       exposure = clamp((0.50 - stats.p50) * 0.48, -0.18, 0.22);
       shadowLift = clamp(0.10 + stats.shadowRatio * 0.22, 0.06, 0.24);
@@ -363,17 +356,17 @@ export function generatePsychologyProfile(stats, seed = 0) {
       vibrance = 0.28;
       warmHighlights = 0.04;
       coolShadows = 0.018;
-      clarity = 0.30; // crisp mountain/leaf texture
+      clarity = 0.30;
       vignette = 0.11;
       hsl.blueS = 0.20;
-      hsl.blueL = -0.075; // rich deep sky blue
-      hsl.greenH = 8;     // shift dull yellow-green -> lush emerald
+      hsl.blueL = -0.075;
+      hsl.greenH = 8;
       hsl.greenS = 0.15;
       hsl.greenL = -0.025;
       break;
 
     case 'food_product':
-      wbStrength = 0.34; // clean crisp plates/tables
+      wbStrength = 0.34;
       blackStretch = clamp(stats.p02 * 0.55, 0, 0.10);
       whiteStretch = clamp((1 - stats.p98) * 0.65, 0, 0.18);
       exposure = clamp((0.55 - stats.p50) * 0.58, -0.12, 0.26);
@@ -382,8 +375,8 @@ export function generatePsychologyProfile(stats, seed = 0) {
       contrast = 0.18;
       vibrance = 0.24;
       warmHighlights = 0.05;
-      coolShadows = 0.0; // NEVER put cold blue tint on food!
-      clarity = 0.32; // appetizing crisp texture
+      coolShadows = 0.0;
+      clarity = 0.32;
       vignette = 0.07;
       hsl.warmS = 0.22;
       hsl.warmL = 0.02;
@@ -408,13 +401,12 @@ export function generatePsychologyProfile(stats, seed = 0) {
       hsl.warmS = 0.12;
       break;
 
-    default: // editorial
+    default:
       wbStrength = 0.30;
       clarity = stats.edgeEnergy < 0.05 ? 0.28 : 0.20;
       break;
   }
 
-  // Apply variation mood + continuous micro-jitter when rerolling
   exposure = clamp(exposure + mood.expD + jitter(0.05), -0.30, 0.38);
   contrast = clamp(contrast + mood.conD + jitter(0.06), 0.04, 0.38);
   vibrance = clamp(vibrance + mood.vibD + jitter(0.08), 0.04, 0.46);
@@ -423,7 +415,6 @@ export function generatePsychologyProfile(stats, seed = 0) {
   clarity = clamp(clarity + mood.clarD + jitter(0.06), 0.03, 0.40);
   vignette = clamp(vignette + mood.vigD + jitter(0.04), 0.03, 0.26);
 
-  // Scene-aware white balance multipliers
   const gray = (stats.avgR + stats.avgG + stats.avgB) / 3 || 128;
   const wbR = clamp(1 + ((gray / Math.max(20, stats.avgR)) - 1) * wbStrength + jitter(0.025), 0.88, 1.14);
   const wbG = clamp(1 + ((gray / Math.max(20, stats.avgG)) - 1) * wbStrength * 0.85, 0.92, 1.08);
@@ -463,7 +454,404 @@ export function generatePsychologyProfile(stats, seed = 0) {
   };
 }
 
-function applySmartClarity(data, w, h, amount, skinMaskWeight) {
+// ==========================================
+// WEBGL2 2-PASS GPU PIPELINE (SINGLETON)
+// ==========================================
+const VERT_SRC = `#version 300 es
+in vec2 aPos;
+out vec2 vUv;
+void main() {
+  vUv = aPos * 0.5 + 0.5;
+  gl_Position = vec4(aPos, 0.0, 1.0);
+}`;
+
+const FRAG_PASS1_SRC = `#version 300 es
+precision highp float;
+in vec2 vUv;
+out vec4 outColor;
+
+uniform sampler2D uTex;
+uniform vec3 uWb;
+uniform float uBlackStretch;
+uniform float uInvSpan;
+uniform float uExpMult;
+uniform float uContrast;
+uniform float uShadowLift;
+uniform float uHighlightRoll;
+uniform float uCenterRelight;
+uniform float uVibrance;
+uniform float uWarmHi;
+uniform float uCoolSh;
+uniform float uVignette;
+
+uniform vec2 uHslSkin;   // (skinL, skinS)
+uniform vec2 uHslWarm;   // (warmS, warmL)
+uniform vec3 uHslGreen;  // (greenH, greenS, greenL)
+uniform vec2 uHslBlue;   // (blueS, blueL)
+uniform float uHslNeonS;
+uniform float uUseHsl;
+
+vec3 rgbToHsl(vec3 c) {
+  float mx = max(c.r, max(c.g, c.b));
+  float mn = min(c.r, min(c.g, c.b));
+  float l = (mx + mn) * 0.5;
+  float d = mx - mn;
+  if (d < 0.00001) return vec3(0.0, 0.0, l);
+  float s = l > 0.5 ? d / max(0.00001, 2.0 - mx - mn) : d / max(0.00001, mx + mn);
+  float h = 0.0;
+  if (mx == c.r) h = (c.g - c.b) / d + (c.g < c.b ? 6.0 : 0.0);
+  else if (mx == c.g) h = (c.b - c.r) / d + 2.0;
+  else h = (c.r - c.g) / d + 4.0;
+  return vec3(h * 60.0, s, l);
+}
+
+vec3 hslToRgb(vec3 hsl) {
+  float h = mod(mod(hsl.x, 360.0) + 360.0, 360.0);
+  float s = hsl.y;
+  float l = hsl.z;
+  if (s <= 0.0001) return vec3(l);
+  float c = (1.0 - abs(2.0 * l - 1.0)) * s;
+  float x = c * (1.0 - abs(mod(h / 60.0, 2.0) - 1.0));
+  float m = l - c * 0.5;
+  vec3 rgb;
+  if (h < 60.0) rgb = vec3(c, x, 0.0);
+  else if (h < 120.0) rgb = vec3(x, c, 0.0);
+  else if (h < 180.0) rgb = vec3(0.0, c, x);
+  else if (h < 240.0) rgb = vec3(0.0, x, c);
+  else if (h < 300.0) rgb = vec3(x, 0.0, c);
+  else rgb = vec3(c, 0.0, x);
+  return rgb + vec3(m);
+}
+
+void main() {
+  vec4 src = texture(uTex, vUv);
+  vec2 delta = (vUv - 0.5) * 2.0;
+  float dist2 = dot(delta, delta);
+
+  // 1. Auto-levels dehaze stretch + White Balance + Exposure
+  vec3 rgb = clamp((src.rgb - vec3(uBlackStretch)) * uInvSpan, 0.0, 1.15) * uWb * uExpMult;
+
+  // 2. Spatial center subject relight + shadow/highlight recovery
+  float lum = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
+  float shMask = pow(max(0.0001, clamp(1.0 - lum, 0.0, 1.0)), 2.1);
+  float hiMask = pow(max(0.0001, clamp(lum, 0.0, 1.0)), 2.3);
+  float relightBoost = uCenterRelight > 0.01 ? (uCenterRelight * exp(-dist2 * 1.45) * shMask) : 0.0;
+  float toneGain = 1.0 + uShadowLift * shMask + relightBoost - uHighlightRoll * hiMask;
+  rgb *= toneGain;
+
+  // 3. Filmic S-curve contrast
+  vec3 sc = clamp(rgb, 0.0, 1.0);
+  vec3 s = sc * sc * (3.0 - 2.0 * sc);
+  rgb = sc + (s - sc) * (uContrast * 2.1);
+
+  // 4. Selective 6-Band Scene HSL Sculpting
+  if (uUseHsl > 0.5) {
+    vec3 hsl = rgbToHsl(rgb);
+    if (hsl.y > 0.06) {
+      float hue = hsl.x;
+      float sat = hsl.y;
+      float lit = hsl.z;
+
+      if ((abs(uHslSkin.x) > 0.0001 || abs(uHslSkin.y) > 0.0001) &&
+          hue >= 6.0 && hue <= 44.0 && sat > 0.14 && sat < 0.68 && lit > 0.18 && lit < 0.85) {
+        float wSkin = clamp(1.0 - abs(hue - 24.0) / 22.0, 0.0, 1.0);
+        lit = clamp(lit + uHslSkin.x * wSkin, 0.0, 1.0);
+        sat = clamp(sat + uHslSkin.y * wSkin, 0.0, 1.0);
+      }
+      if ((abs(uHslWarm.x) > 0.0001 || abs(uHslWarm.y) > 0.0001) && (hue <= 52.0 || hue >= 338.0)) {
+        sat = clamp(sat + uHslWarm.x * (1.0 - sat * 0.45), 0.0, 1.0);
+        lit = clamp(lit + uHslWarm.y, 0.0, 1.0);
+      }
+      if ((abs(uHslGreen.x) > 0.0001 || abs(uHslGreen.y) > 0.0001 || abs(uHslGreen.z) > 0.0001) &&
+          hue >= 68.0 && hue <= 165.0) {
+        float wGreen = clamp(1.0 - abs(hue - 115.0) / 55.0, 0.0, 1.0);
+        hue += uHslGreen.x * wGreen;
+        sat = clamp(sat + uHslGreen.y * wGreen * (1.0 - sat * 0.4), 0.0, 1.0);
+        lit = clamp(lit + uHslGreen.z * wGreen, 0.0, 1.0);
+      }
+      if ((abs(uHslBlue.x) > 0.0001 || abs(uHslBlue.y) > 0.0001) && hue >= 185.0 && hue <= 252.0) {
+        float wBlue = clamp(1.0 - abs(hue - 216.0) / 40.0, 0.0, 1.0);
+        sat = clamp(sat + uHslBlue.x * wBlue * (1.0 - sat * 0.4), 0.0, 1.0);
+        lit = clamp(lit + uHslBlue.y * wBlue, 0.0, 1.0);
+      }
+      if (abs(uHslNeonS) > 0.0001 && sat > 0.42 && lit > 0.25) {
+        sat = clamp(sat + uHslNeonS * (1.0 - sat * 0.3), 0.0, 1.0);
+      }
+      rgb = hslToRgb(vec3(hue, sat, lit));
+    }
+  }
+
+  // 5. Skin-protected vibrance
+  float mxC = max(rgb.r, max(rgb.g, rgb.b));
+  float mnC = min(rgb.r, min(rgb.g, rgb.b));
+  float satNow = mxC - mnC;
+  float skinGuard = (rgb.r > rgb.g && rgb.g > rgb.b && (rgb.r - rgb.g) > 0.04) ? 0.35 : 1.0;
+  float vibFactor = uVibrance * (1.0 - satNow) * skinGuard;
+  float avg = (rgb.r + rgb.g + rgb.b) / 3.0;
+  rgb += (rgb - vec3(avg)) * vibFactor;
+
+  // 6. Scene-tailored split toning
+  lum = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
+  float hiT = clamp((lum - 0.45) / 0.55, 0.0, 1.0);
+  float shT = clamp((0.45 - lum) / 0.45, 0.0, 1.0);
+  rgb.r += uWarmHi * hiT * 0.45 - uCoolSh * shT * 0.22;
+  rgb.g += uWarmHi * hiT * 0.16;
+  rgb.b += uCoolSh * shT * 0.48 - uWarmHi * hiT * 0.24;
+
+  // 7. Focal eye-guide vignette
+  float vig = 1.0 - uVignette * clamp((dist2 - 0.38) * 0.65, 0.0, 1.0);
+  outColor = vec4(clamp(rgb * vig, 0.0, 1.0), 1.0);
+}`;
+
+const FRAG_PASS2_SRC = `#version 300 es
+precision highp float;
+in vec2 vUv;
+out vec4 outColor;
+
+uniform sampler2D uTex;
+uniform vec2 uTexel;
+uniform float uClarity;
+uniform float uSkinMask;
+
+float lumaOf(vec3 c) {
+  return dot(c, vec3(0.2126, 0.7152, 0.0722));
+}
+
+bool isSkin(vec3 rgb) {
+  vec3 c = clamp(rgb, 0.0, 1.0) * 255.0;
+  if (c.r <= 60.0 || c.r <= c.g || c.g <= c.b) return false;
+  float cb = 128.0 - 0.168736 * c.r - 0.331264 * c.g + 0.5 * c.b;
+  float cr = 128.0 + 0.5 * c.r - 0.418688 * c.g - 0.081312 * c.b;
+  return cb >= 77.0 && cb <= 127.0 && cr >= 133.0 && cr <= 173.0;
+}
+
+void main() {
+  vec3 center = texture(uTex, vUv).rgb;
+  if (uClarity <= 0.01) {
+    outColor = vec4(center, 1.0);
+    return;
+  }
+
+  float cL = lumaOf(center);
+  float tl = lumaOf(texture(uTex, vUv + vec2(-uTexel.x,  uTexel.y)).rgb);
+  float tc = lumaOf(texture(uTex, vUv + vec2(      0.0,  uTexel.y)).rgb);
+  float tr = lumaOf(texture(uTex, vUv + vec2( uTexel.x,  uTexel.y)).rgb);
+  float ml = lumaOf(texture(uTex, vUv + vec2(-uTexel.x,       0.0)).rgb);
+  float mr = lumaOf(texture(uTex, vUv + vec2( uTexel.x,       0.0)).rgb);
+  float bl = lumaOf(texture(uTex, vUv + vec2(-uTexel.x, -uTexel.y)).rgb);
+  float bc = lumaOf(texture(uTex, vUv + vec2(      0.0, -uTexel.y)).rgb);
+  float br = lumaOf(texture(uTex, vUv + vec2( uTexel.x, -uTexel.y)).rgb);
+
+  float blur = (tl + 2.0 * tc + tr + 2.0 * ml + 4.0 * cL + 2.0 * mr + bl + 2.0 * bc + br) / 16.0;
+  float mask = (uSkinMask < 0.95 && isSkin(center)) ? uSkinMask : 1.0;
+  float diff = (cL - blur) * (uClarity * 0.90) * mask;
+  outColor = vec4(clamp(center + vec3(diff), 0.0, 1.0), 1.0);
+}`;
+
+let gpu = null;
+let gpuFailed = false;
+export let lastRenderStats = { backend: 'Init', ms: 0 };
+
+function compileShader(gl, type, src) {
+  const sh = gl.createShader(type);
+  gl.shaderSource(sh, src);
+  gl.compileShader(sh);
+  if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
+    const log = gl.getShaderInfoLog(sh);
+    gl.deleteShader(sh);
+    throw new Error(`Shader compile failed: ${log}`);
+  }
+  return sh;
+}
+
+function linkProgram(gl, vsSrc, fsSrc) {
+  const vs = compileShader(gl, gl.VERTEX_SHADER, vsSrc);
+  const fs = compileShader(gl, gl.FRAGMENT_SHADER, fsSrc);
+  const prog = gl.createProgram();
+  gl.attachShader(prog, vs);
+  gl.attachShader(prog, fs);
+  gl.linkProgram(prog);
+  gl.deleteShader(vs);
+  gl.deleteShader(fs);
+  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+    const log = gl.getProgramInfoLog(prog);
+    gl.deleteProgram(prog);
+    throw new Error(`Program link failed: ${log}`);
+  }
+  return prog;
+}
+
+function getGpu() {
+  if (gpuFailed) return null;
+  if (gpu && !gpu.gl.isContextLost()) return gpu;
+
+  try {
+    const canvas = document.createElement('canvas');
+    const gl = canvas.getContext('webgl2', {
+      alpha: false,
+      antialias: false,
+      depth: false,
+      stencil: false,
+      preserveDrawingBuffer: true,
+      powerPreference: 'high-performance'
+    });
+    if (!gl) { gpuFailed = true; return null; }
+
+    const p1 = linkProgram(gl, VERT_SRC, FRAG_PASS1_SRC);
+    const p2 = linkProgram(gl, VERT_SRC, FRAG_PASS2_SRC);
+
+    const vao = gl.createVertexArray();
+    gl.bindVertexArray(vao);
+    const buf = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+    const loc1 = gl.getAttribLocation(p1, 'aPos');
+    gl.enableVertexAttribArray(loc1);
+    gl.vertexAttribPointer(loc1, 2, gl.FLOAT, false, 0, 0);
+    gl.bindVertexArray(null);
+
+    const makeTex = () => {
+      const t = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, t);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      return t;
+    };
+
+    const texInput = makeTex();
+    const texFbo = makeTex();
+    const fbo = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texFbo, 0);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+
+    const u1 = {};
+    [
+      'uTex', 'uWb', 'uBlackStretch', 'uInvSpan', 'uExpMult', 'uContrast',
+      'uShadowLift', 'uHighlightRoll', 'uCenterRelight', 'uVibrance',
+      'uWarmHi', 'uCoolSh', 'uVignette',
+      'uHslSkin', 'uHslWarm', 'uHslGreen', 'uHslBlue', 'uHslNeonS', 'uUseHsl'
+    ].forEach((n) => { u1[n] = gl.getUniformLocation(p1, n); });
+
+    const u2 = {};
+    ['uTex', 'uTexel', 'uClarity', 'uSkinMask'].forEach((n) => {
+      u2[n] = gl.getUniformLocation(p2, n);
+    });
+
+    gpu = {
+      canvas, gl, p1, p2, vao, texInput, texFbo, fbo, u1, u2,
+      maxTex: gl.getParameter(gl.MAX_TEXTURE_SIZE) || 4096,
+      lastImg: null,
+      fboW: 0,
+      fboH: 0
+    };
+    return gpu;
+  } catch (err) {
+    console.warn('WebGL2 unavailable, falling back to CPU:', err);
+    gpuFailed = true;
+    return null;
+  }
+}
+
+function renderViaWebGL2(img, profile, w, h) {
+  const g = getGpu();
+  if (!g) return null;
+  if (w > g.maxTex || h > g.maxTex) return null;
+
+  const { gl, canvas, p1, p2, vao, texInput, texFbo, fbo, u1, u2 } = g;
+
+  // Upload input image to GPU once per photo (unless larger than GPU max texture)
+  if (g.lastImg !== img || img.naturalWidth > g.maxTex || img.naturalHeight > g.maxTex) {
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, texInput);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+    if (img.naturalWidth <= g.maxTex && img.naturalHeight <= g.maxTex) {
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+      g.lastImg = img;
+    } else {
+      const tmp = document.createElement('canvas');
+      tmp.width = w; tmp.height = h;
+      tmp.getContext('2d').drawImage(img, 0, 0, w, h);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, tmp);
+      g.lastImg = null;
+    }
+  }
+
+  // Resize intermediate FBO & output canvas when dimensions change
+  if (g.fboW !== w || g.fboH !== h) {
+    canvas.width = w;
+    canvas.height = h;
+    gl.bindTexture(gl.TEXTURE_2D, texFbo);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    g.fboW = w;
+    g.fboH = h;
+  }
+
+  const {
+    wbR, wbG, wbB, blackStretch, whiteStretch,
+    exposure, contrast, shadowLift, highlightRoll, centerRelight,
+    vibrance, warmHighlights, coolShadows,
+    clarity, skinClarityMask, vignette, hsl
+  } = profile;
+
+  const expMult = Math.pow(2, exposure);
+  const invSpan = 1 / Math.max(0.35, 1 - blackStretch - whiteStretch);
+  const useHsl = (
+    hsl.skinL || hsl.skinS || hsl.warmS || hsl.warmL ||
+    hsl.greenH || hsl.greenS || hsl.greenL ||
+    hsl.blueS || hsl.blueL || hsl.neonS
+  ) ? 1.0 : 0.0;
+
+  gl.bindVertexArray(vao);
+  gl.viewport(0, 0, w, h);
+
+  // PASS 1: Full tone & HSL sculpting -> FBO
+  gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+  gl.useProgram(p1);
+  gl.activeTexture(gl.TEXTURE0);
+  gl.bindTexture(gl.TEXTURE_2D, texInput);
+  gl.uniform1i(u1.uTex, 0);
+  gl.uniform3f(u1.uWb, wbR, wbG, wbB);
+  gl.uniform1f(u1.uBlackStretch, blackStretch);
+  gl.uniform1f(u1.uInvSpan, invSpan);
+  gl.uniform1f(u1.uExpMult, expMult);
+  gl.uniform1f(u1.uContrast, contrast);
+  gl.uniform1f(u1.uShadowLift, shadowLift);
+  gl.uniform1f(u1.uHighlightRoll, highlightRoll);
+  gl.uniform1f(u1.uCenterRelight, centerRelight);
+  gl.uniform1f(u1.uVibrance, vibrance);
+  gl.uniform1f(u1.uWarmHi, warmHighlights);
+  gl.uniform1f(u1.uCoolSh, coolShadows);
+  gl.uniform1f(u1.uVignette, vignette);
+  gl.uniform2f(u1.uHslSkin, hsl.skinL, hsl.skinS);
+  gl.uniform2f(u1.uHslWarm, hsl.warmS, hsl.warmL);
+  gl.uniform3f(u1.uHslGreen, hsl.greenH, hsl.greenS, hsl.greenL);
+  gl.uniform2f(u1.uHslBlue, hsl.blueS, hsl.blueL);
+  gl.uniform1f(u1.uHslNeonS, hsl.neonS);
+  gl.uniform1f(u1.uUseHsl, useHsl);
+  gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+
+  // PASS 2: Skin-masked smart clarity -> Output WebGL canvas
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  gl.useProgram(p2);
+  gl.activeTexture(gl.TEXTURE0);
+  gl.bindTexture(gl.TEXTURE_2D, texFbo);
+  gl.uniform1i(u2.uTex, 0);
+  gl.uniform2f(u2.uTexel, 1 / w, 1 / h);
+  gl.uniform1f(u2.uClarity, clarity);
+  gl.uniform1f(u2.uSkinMask, skinClarityMask);
+  gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+
+  gl.bindVertexArray(null);
+  return canvas;
+}
+
+// ==========================================
+// CPU FALLBACK RENDERER (FOR HUGE IMAGES / NO WEBGL2)
+// ==========================================
+function applySmartClarityCpu(data, w, h, amount, skinMaskWeight) {
   if (amount <= 0.01) return;
   const n = w * h;
   const luma = new Float32Array(n);
@@ -491,20 +879,8 @@ function applySmartClarity(data, w, h, amount, skinMaskWeight) {
   }
 }
 
-export function renderProcessedCanvas(img, profile, options = {}) {
-  const { maxEdge = 760, watermark = true } = options;
-  const origW = img.naturalWidth;
-  const origH = img.naturalHeight;
-  const scale = maxEdge ? Math.min(1, maxEdge / Math.max(origW, origH)) : 1;
-  const w = Math.max(1, Math.round(origW * scale));
-  const h = Math.max(1, Math.round(origH * scale));
-
-  const canvas = document.createElement('canvas');
-  canvas.width = w;
-  canvas.height = h;
-  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+function renderViaCpu(img, profile, canvas, ctx, w, h) {
   ctx.drawImage(img, 0, 0, w, h);
-
   const imgData = ctx.getImageData(0, 0, w, h);
   const d = imgData.data;
 
@@ -516,8 +892,7 @@ export function renderProcessedCanvas(img, profile, options = {}) {
   } = profile;
 
   const expMult = Math.pow(2, exposure);
-  const levelSpan = Math.max(0.35, 1 - blackStretch - whiteStretch);
-  const invSpan = 1 / levelSpan;
+  const invSpan = 1 / Math.max(0.35, 1 - blackStretch - whiteStretch);
   const invW = 1 / w;
   const invH = 1 / h;
   const useHsl =
@@ -533,24 +908,17 @@ export function renderProcessedCanvas(img, profile, options = {}) {
       const dx = (x * invW - 0.5) * 2;
       const dist2 = dx * dx + dy2;
 
-      // 1. Auto-levels dehaze stretch + White Balance + Exposure
       let r = clamp((d[i] / 255 - blackStretch) * invSpan, 0, 1.15) * wbR * expMult;
       let g = clamp((d[i + 1] / 255 - blackStretch) * invSpan, 0, 1.15) * wbG * expMult;
       let b = clamp((d[i + 2] / 255 - blackStretch) * invSpan, 0, 1.15) * wbB * expMult;
 
-      // 2. Spatial center subject relight (fixes backlit portraits/subjects without blowing out sky)
       let lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
       const shMask = Math.pow(clamp(1 - lum, 0, 1), 2.1);
       const hiMask = Math.pow(clamp(lum, 0, 1), 2.3);
-      let relightBoost = 0;
-      if (centerRelight > 0.01) {
-        const radial = Math.exp(-dist2 * 1.45);
-        relightBoost = centerRelight * radial * shMask;
-      }
+      const relightBoost = centerRelight > 0.01 ? centerRelight * Math.exp(-dist2 * 1.45) * shMask : 0;
       const toneGain = 1 + shadowLift * shMask + relightBoost - highlightRoll * hiMask;
       r *= toneGain; g *= toneGain; b *= toneGain;
 
-      // 3. Filmic S-curve contrast
       const sCurve = (v) => {
         const c = clamp(v, 0, 1);
         const s = c * c * (3 - 2 * c);
@@ -558,35 +926,29 @@ export function renderProcessedCanvas(img, profile, options = {}) {
       };
       r = sCurve(r); g = sCurve(g); b = sCurve(b);
 
-      // 4. Selective 6-Band Scene HSL Sculpting
       if (useHsl) {
         let [hue, sat, lit] = rgbToHsl(r, g, b);
         if (sat > 0.06) {
-          // Skin band (~8°–42°, moderate sat)
           if ((hsl.skinL || hsl.skinS) && hue >= 6 && hue <= 44 && sat > 0.14 && sat < 0.68 && lit > 0.18 && lit < 0.85) {
-            const wSkin = 1 - Math.abs(hue - 24) / 22;
+            const wSkin = clamp(1 - Math.abs(hue - 24) / 22, 0, 1);
             lit = clamp(lit + hsl.skinL * wSkin, 0, 1);
             sat = clamp(sat + hsl.skinS * wSkin, 0, 1);
           }
-          // Warm reds/oranges/golds (food / sunset / warm accents)
           if ((hsl.warmS || hsl.warmL) && (hue <= 52 || hue >= 338)) {
             sat = clamp(sat + hsl.warmS * (1 - sat * 0.45), 0, 1);
             lit = clamp(lit + hsl.warmL, 0, 1);
           }
-          // Foliage greens
           if ((hsl.greenH || hsl.greenS || hsl.greenL) && hue >= 68 && hue <= 165) {
-            const wGreen = 1 - Math.abs(hue - 115) / 55;
-            hue += hsl.greenH * clamp(wGreen, 0, 1);
-            sat = clamp(sat + hsl.greenS * clamp(wGreen, 0, 1) * (1 - sat * 0.4), 0, 1);
-            lit = clamp(lit + hsl.greenL * clamp(wGreen, 0, 1), 0, 1);
+            const wGreen = clamp(1 - Math.abs(hue - 115) / 55, 0, 1);
+            hue += hsl.greenH * wGreen;
+            sat = clamp(sat + hsl.greenS * wGreen * (1 - sat * 0.4), 0, 1);
+            lit = clamp(lit + hsl.greenL * wGreen, 0, 1);
           }
-          // Sky & water blues
           if ((hsl.blueS || hsl.blueL) && hue >= 185 && hue <= 252) {
-            const wBlue = 1 - Math.abs(hue - 216) / 40;
-            sat = clamp(sat + hsl.blueS * clamp(wBlue, 0, 1) * (1 - sat * 0.4), 0, 1);
-            lit = clamp(lit + hsl.blueL * clamp(wBlue, 0, 1), 0, 1);
+            const wBlue = clamp(1 - Math.abs(hue - 216) / 40, 0, 1);
+            sat = clamp(sat + hsl.blueS * wBlue * (1 - sat * 0.4), 0, 1);
+            lit = clamp(lit + hsl.blueL * wBlue, 0, 1);
           }
-          // Night neon pop
           if (hsl.neonS && sat > 0.42 && lit > 0.25) {
             sat = clamp(sat + hsl.neonS * (1 - sat * 0.3), 0, 1);
           }
@@ -594,7 +956,6 @@ export function renderProcessedCanvas(img, profile, options = {}) {
         }
       }
 
-      // 5. Skin-protected vibrance
       const maxC = r > g ? (r > b ? r : b) : (g > b ? g : b);
       const minC = r < g ? (r < b ? r : b) : (g < b ? g : b);
       const satNow = maxC - minC;
@@ -605,7 +966,6 @@ export function renderProcessedCanvas(img, profile, options = {}) {
       g += (g - avg) * vibFactor;
       b += (b - avg) * vibFactor;
 
-      // 6. Scene-tailored split toning
       lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
       const hiT = clamp((lum - 0.45) / 0.55, 0, 1);
       const shT = clamp((0.45 - lum) / 0.45, 0, 1);
@@ -613,7 +973,6 @@ export function renderProcessedCanvas(img, profile, options = {}) {
       g += warmHighlights * hiT * 0.16;
       b += coolShadows * shT * 0.48 - warmHighlights * hiT * 0.24;
 
-      // 7. Focal eye-guide vignette
       const vig = 1 - vignette * clamp((dist2 - 0.38) * 0.65, 0, 1);
 
       d[i] = clamp(r * vig * 255, 0, 255);
@@ -622,29 +981,54 @@ export function renderProcessedCanvas(img, profile, options = {}) {
     }
   }
 
-  applySmartClarity(d, w, h, clarity, skinClarityMask);
+  applySmartClarityCpu(d, w, h, clarity, skinClarityMask);
   ctx.putImageData(imgData, 0, 0);
+}
 
-  if (watermark) {
-    ctx.save();
-    ctx.translate(w / 2, h / 2);
-    ctx.rotate(-Math.PI / 6);
-    const fontSize = Math.max(14, Math.round(Math.min(w, h) * 0.042));
-    ctx.font = `700 ${fontSize}px system-ui, -apple-system, sans-serif`;
-    ctx.textAlign = 'center';
-    const label = 'AURAFRAME PRO • FREE PREVIEW • ₹1 HD UNLOCK';
-    const stepX = fontSize * 20;
-    const stepY = fontSize * 4.2;
-    for (let y = -h * 1.2; y <= h * 1.2; y += stepY) {
-      for (let x = -w * 1.4; x <= w * 1.4; x += stepX) {
-        ctx.fillStyle = 'rgba(0,0,0,0.22)';
-        ctx.fillText(label, x + 1, y + 1);
-        ctx.fillStyle = 'rgba(255,255,255,0.34)';
-        ctx.fillText(label, x, y);
-      }
+function bakeWatermark(ctx, w, h) {
+  ctx.save();
+  ctx.translate(w / 2, h / 2);
+  ctx.rotate(-Math.PI / 6);
+  const fontSize = Math.max(14, Math.round(Math.min(w, h) * 0.042));
+  ctx.font = `700 ${fontSize}px system-ui, -apple-system, sans-serif`;
+  ctx.textAlign = 'center';
+  const label = 'AURAFRAME PRO • FREE PREVIEW • ₹1 HD UNLOCK';
+  const stepX = fontSize * 20;
+  const stepY = fontSize * 4.2;
+  for (let y = -h * 1.2; y <= h * 1.2; y += stepY) {
+    for (let x = -w * 1.4; x <= w * 1.4; x += stepX) {
+      ctx.fillStyle = 'rgba(0,0,0,0.22)';
+      ctx.fillText(label, x + 1, y + 1);
+      ctx.fillStyle = 'rgba(255,255,255,0.34)';
+      ctx.fillText(label, x, y);
     }
-    ctx.restore();
+  }
+  ctx.restore();
+}
+
+export function renderProcessedCanvas(img, profile, options = {}) {
+  const t0 = performance.now();
+  const { maxEdge = 760, watermark = true } = options;
+  const origW = img.naturalWidth;
+  const origH = img.naturalHeight;
+  const scale = maxEdge ? Math.min(1, maxEdge / Math.max(origW, origH)) : 1;
+  const w = Math.max(1, Math.round(origW * scale));
+  const h = Math.max(1, Math.round(origH * scale));
+
+  const outCanvas = document.createElement('canvas');
+  outCanvas.width = w;
+  outCanvas.height = h;
+  const ctx = outCanvas.getContext('2d', { willReadFrequently: false });
+
+  const glCanvas = renderViaWebGL2(img, profile, w, h);
+  if (glCanvas) {
+    ctx.drawImage(glCanvas, 0, 0, w, h);
+    lastRenderStats = { backend: 'WebGL2 GPU', ms: Math.max(1, Math.round(performance.now() - t0)) };
+  } else {
+    renderViaCpu(img, profile, outCanvas, ctx, w, h);
+    lastRenderStats = { backend: 'CPU Fallback', ms: Math.max(1, Math.round(performance.now() - t0)) };
   }
 
-  return canvas;
+  if (watermark) bakeWatermark(ctx, w, h);
+  return outCanvas;
 }
