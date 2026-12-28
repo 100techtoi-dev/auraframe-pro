@@ -1,4 +1,4 @@
-// AuraFrame Pro v4 — GPU WebGL2 + On-Device Face & Subject Awareness Engine (100% Client-Side)
+// AuraFrame Pro v5 — GPU WebGL2 Automatic 4-Look Human Psychology Engine (100% Client-Side)
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 
 function mulberry32(seed) {
@@ -50,6 +50,40 @@ function isSkinPixel(r255, g255, b255) {
 }
 
 // ==========================================
+// 4 CURATED ZERO-SLIDER STUDIO LOOKS (SEEDS 0..3)
+// ==========================================
+export const LOOK_PRESETS = [
+  {
+    seed: 0,
+    name: 'Auto Signature',
+    tag: 'Best Match',
+    expD: 0.02, conD: 0.02, vibD: 0.03, warmD: 0.012, coolD: 0.006,
+    clarD: 0.02, vigD: 0.0, shD: 0.02, hiD: 0.03, smoothD: 0.0
+  },
+  {
+    seed: 1,
+    name: 'Studio Glow',
+    tag: 'Airy & Luminous',
+    expD: 0.09, conD: -0.02, vibD: 0.06, warmD: 0.026, coolD: -0.014,
+    clarD: -0.03, vigD: -0.04, shD: 0.09, hiD: 0.05, smoothD: 0.08
+  },
+  {
+    seed: 2,
+    name: 'Golden Cinema',
+    tag: 'Warm Film',
+    expD: -0.02, conD: 0.07, vibD: 0.02, warmD: 0.068, coolD: 0.034,
+    clarD: 0.01, vigD: 0.05, shD: -0.01, hiD: 0.05, smoothD: 0.02
+  },
+  {
+    seed: 3,
+    name: 'Crisp Luxury',
+    tag: 'Deep & Sharp',
+    expD: 0.0, conD: 0.09, vibD: 0.07, warmD: -0.005, coolD: 0.018,
+    clarD: 0.09, vigD: 0.03, shD: 0.01, hiD: 0.04, smoothD: -0.03
+  }
+];
+
+// ==========================================
 // ON-DEVICE LOCAL FACE + SALIENCY VISION DETECTOR
 // ==========================================
 function detectLocalVision(skinGrid, lumaGrid, satGrid, w, h) {
@@ -82,7 +116,6 @@ function detectLocalVision(skinGrid, lumaGrid, satGrid, w, h) {
     }
   }
 
-  // 1. Visual Saliency Subject Centroid (for non-portrait photos: food, products, pets, street)
   let salWeightSum = 0, salX = 0, salY = 0, salPeak = 0;
   for (let gy = 1; gy < gh - 1; gy++) {
     const ny = (gy + 0.5) / gh;
@@ -106,7 +139,6 @@ function detectLocalVision(skinGrid, lumaGrid, satGrid, w, h) {
   const subY = salWeightSum > 0.0001 ? clamp(salY / salWeightSum, 0.2, 0.8) : 0.5;
   const subConfidence = clamp(salPeak * 1.4, 0, 1);
 
-  // 2. Connected-Component Skin Cluster Face Finder
   const visited = new Uint8Array(cells);
   const candidates = [];
 
@@ -157,17 +189,14 @@ function detectLocalVision(skinGrid, lumaGrid, satGrid, w, h) {
       const normH = bh / gh;
       const realAspect = (normW * w) / Math.max(1, normH * h);
 
-      // Reject tiny specks, giant beige walls, or extreme thin strips
       if (areaFrac < 0.011 || areaFrac > 0.52) continue;
       if (fillRatio < 0.34) continue;
       if (realAspect < 0.48 || realAspect > 1.75) continue;
 
-      // Clamp very tall skin blobs (face + neck + chest) to head portion
       const headRatioH = realAspect < 0.65 ? normH * 0.68 : normH;
       const topY = minY / gh;
       const leftX = minX / gw;
 
-      // Measure eye-band luminance dip vs cheek luminance inside full-res lumaGrid
       const px0 = Math.max(0, Math.floor(leftX * w));
       const px1 = Math.min(w - 1, Math.ceil((leftX + normW) * w));
       const pyEye0 = Math.max(0, Math.floor((topY + headRatioH * 0.24) * h));
@@ -201,7 +230,6 @@ function detectLocalVision(skinGrid, lumaGrid, satGrid, w, h) {
       const rxNorm = clamp(normW * 0.52, 0.05, 0.38);
       const ryNorm = clamp(headRatioH * 0.54, 0.06, 0.42);
 
-      // Score likelihood of being a real human face
       const aspectIdeal = 1 - Math.min(1, Math.abs(realAspect - 0.82) / 0.9);
       const upperBonus = cyNorm < 0.72 ? 1.18 : 0.85;
       const eyeBonus = hasEyeStructure ? 1.35 : 0.72;
@@ -209,10 +237,7 @@ function detectLocalVision(skinGrid, lumaGrid, satGrid, w, h) {
 
       if (score >= 0.085) {
         candidates.push({
-          cx: cxNorm,
-          cy: cyNorm,
-          rx: rxNorm,
-          ry: ryNorm,
+          cx: cxNorm, cy: cyNorm, rx: rxNorm, ry: ryNorm,
           eyeLx: clamp(cxNorm - rxNorm * 0.36, 0.02, 0.98),
           eyeLy: clamp(cyNorm - ryNorm * 0.14, 0.02, 0.98),
           eyeRx: clamp(cxNorm + rxNorm * 0.36, 0.02, 0.98),
@@ -227,12 +252,10 @@ function detectLocalVision(skinGrid, lumaGrid, satGrid, w, h) {
   candidates.sort((a, b) => b.score - a.score);
   const faces = candidates.slice(0, 2);
 
-  // If faces exist, lock primary subject centroid onto the primary face(s)
   let subject;
   if (faces.length === 1) {
     subject = {
-      x: faces[0].cx,
-      y: faces[0].cy,
+      x: faces[0].cx, y: faces[0].cy,
       rx: clamp(faces[0].rx * 2.1, 0.22, 0.55),
       ry: clamp(faces[0].ry * 2.4, 0.25, 0.62),
       confidence: 0.95
@@ -242,13 +265,7 @@ function detectLocalVision(skinGrid, lumaGrid, satGrid, w, h) {
     const my = (faces[0].cy + faces[1].cy) * 0.5;
     const spanX = Math.abs(faces[0].cx - faces[1].cx) * 0.65 + Math.max(faces[0].rx, faces[1].rx) * 1.8;
     const spanY = Math.abs(faces[0].cy - faces[1].cy) * 0.65 + Math.max(faces[0].ry, faces[1].ry) * 2.1;
-    subject = {
-      x: mx,
-      y: my,
-      rx: clamp(spanX, 0.28, 0.65),
-      ry: clamp(spanY, 0.28, 0.65),
-      confidence: 0.95
-    };
+    subject = { x: mx, y: my, rx: clamp(spanX, 0.28, 0.65), ry: clamp(spanY, 0.28, 0.65), confidence: 0.95 };
   } else {
     subject = { x: subX, y: subY, rx: 0.36, ry: 0.36, confidence: subConfidence };
   }
@@ -256,7 +273,6 @@ function detectLocalVision(skinGrid, lumaGrid, satGrid, w, h) {
   return { method: 'On-Device Vision', faces, subject };
 }
 
-// Optional Hardware Chrome FaceDetector Refinement (zero network, instant on Android Chrome)
 export async function refineVisionWithNativeDetector(img, stats, onRefined) {
   if (typeof window === 'undefined' || !('FaceDetector' in window) || !img || !stats) return false;
   try {
@@ -418,7 +434,6 @@ export function analyzeImage(img) {
   const avgOuterL = outerL / Math.max(1, outerCount);
   const vision = detectLocalVision(skinGrid, lumaGrid, satGrid, w, h);
 
-  // Use actual detected face brightness vs background for backlit measurement when face is found
   const faceLuma = vision.faces.length > 0 ? vision.faces[0].luma : avgCenterL;
   const backlitDelta = Math.max(avgOuterL - avgCenterL, avgOuterL - faceLuma);
 
@@ -455,19 +470,19 @@ function classifyScene(s) {
   const isHazyFlat = s.dynRange < 0.58 || (s.p02 > 0.14 && s.stdL < 0.16);
 
   if (hasPortraitSkin && isBacklit) {
-    return { id: 'backlit_portrait', label: faceCount >= 2 ? 'Backlit Group Portrait' : 'Backlit Portrait', strategy: 'Face-Locked Studio Fill + Eye Clarity + Highlight Save' };
+    return { id: 'backlit_portrait', label: faceCount >= 2 ? 'Backlit Group Portrait' : 'Backlit Portrait', strategy: 'Face-Locked Studio Fill + Eye Clarity + Filmic Sky Save' };
   }
   if (hasPortraitSkin) {
-    return { id: 'portrait', label: faceCount >= 2 ? 'Couple / Group Portrait' : 'Portrait / Selfie', strategy: 'Face-Locked Skin Silk + Eye Catchlight + Studio Depth' };
+    return { id: 'portrait', label: faceCount >= 2 ? 'Couple / Group Portrait' : 'Portrait / Selfie', strategy: 'Face-Locked Skin Silk + Eye Catchlight + Filmic Glow' };
   }
   if (isNight) {
     return { id: 'night', label: s.neonRatio > 0.03 ? 'Night & Neon' : 'Low-Light / Night', strategy: 'Deep Clean Blacks + Specular Pop + Anti-Grain Control' };
   }
   if (isSunset) {
-    return { id: 'sunset', label: 'Golden Hour / Sunset', strategy: 'Preserve Natural Warmth + Amber/Magenta Depth + Rich Contrast' };
+    return { id: 'sunset', label: 'Golden Hour / Sunset', strategy: 'Natural Golden Glow + Amber Depth + Filmic Contrast' };
   }
   if (isBacklit) {
-    return { id: 'backlit_scene', label: 'High-Contrast Backlit', strategy: 'Subject-Locked Lift + Sky Highlight Recovery' };
+    return { id: 'backlit_scene', label: 'High-Contrast Backlit', strategy: 'Subject-Locked Lift + Filmic Highlight Recovery' };
   }
   if (isLandscape) {
     return { id: 'landscape', label: 'Landscape / Outdoor', strategy: 'Dehaze Stretch + Deep Sky Blues + Lush Emerald Greens' };
@@ -476,48 +491,40 @@ function classifyScene(s) {
     return { id: 'food_product', label: 'Food / Product Shot', strategy: 'Subject Focus Pop + Appetite Warmth + Crisp Texture' };
   }
   if (isHazyFlat) {
-    return { id: 'hazy_flat', label: 'Hazy / Flat Photo', strategy: 'Full Black/White Anchor Dehaze + Midtone Punch + Color Revival' };
+    return { id: 'hazy_flat', label: 'Hazy / Flat Photo', strategy: 'Full Black/White Dehaze + Midtone Punch + Color Revival' };
   }
-  return { id: 'editorial', label: 'Editorial / Everyday', strategy: 'Subject-Aware Balance + Natural Micro-Contrast + Color Harmony' };
+  return { id: 'editorial', label: 'Editorial / Everyday', strategy: 'Subject-Aware Balance + Filmic Highlight Glow + Color Harmony' };
 }
-
-const MOOD_VARIATIONS = [
-  { name: 'Auto Beast (Optimal)', expD: 0, conD: 0, vibD: 0, warmD: 0, coolD: 0, clarD: 0, vigD: 0 },
-  { name: 'Cinematic Depth',      expD: -0.05, conD: 0.09, vibD: -0.03, warmD: 0.03, coolD: 0.04, clarD: 0.05, vigD: 0.06 },
-  { name: 'Clean Luminous Pop',   expD: 0.08,  conD: 0.02, vibD: 0.10,  warmD: 0.02, coolD: -0.02, clarD: 0.04, vigD: -0.04 },
-  { name: 'Golden Film Glow',     expD: 0.03,  conD: 0.04, vibD: 0.05,  warmD: 0.07, coolD: -0.01, clarD: -0.04, vigD: 0.03 },
-  { name: 'Crisp Pro Editorial',  expD: 0.01,  conD: 0.08, vibD: 0.04,  warmD: -0.01, coolD: 0.02, clarD: 0.10, vigD: 0.02 }
-];
 
 export function generatePsychologyProfile(stats, seed = 0) {
   const scene = classifyScene(stats);
   const vision = stats.vision || { method: 'Default', faces: [], subject: { x: 0.5, y: 0.5, rx: 0.36, ry: 0.36, confidence: 0 } };
   const faceCount = vision.faces.length;
 
-  const isAuto = seed === 0;
+  const isPreset = seed >= 0 && seed < LOOK_PRESETS.length;
   const rnd = mulberry32(seed || 0x9e3779b9);
-  const jitter = (amp) => (isAuto ? 0 : (rnd() * 2 - 1) * amp);
+  const jitter = (amp) => (isPreset ? 0 : (rnd() * 2 - 1) * amp);
 
-  const moodIdx = isAuto ? 0 : (1 + ((seed >>> 0) % (MOOD_VARIATIONS.length - 1)));
-  const mood = MOOD_VARIATIONS[moodIdx];
+  const moodIdx = isPreset ? seed : ((seed >>> 0) % LOOK_PRESETS.length);
+  const mood = LOOK_PRESETS[moodIdx];
 
   let wbStrength = 0.28;
-  let blackStretch = clamp(stats.p02 * 0.55, 0, 0.14);
+  let blackStretch = clamp(stats.p02 * 0.58, 0, 0.14);
   let whiteStretch = clamp((1 - stats.p98) * 0.55, 0, 0.16);
-  let targetL = 0.50;
-  let exposure = clamp((targetL - stats.p50) * 0.62, -0.26, 0.34);
-  let contrast = clamp(0.14 + (0.23 - stats.stdL) * 0.65, 0.04, 0.32);
-  let shadowLift = clamp(0.06 + stats.shadowRatio * 0.26, 0, 0.28);
-  let highlightRoll = clamp(0.08 + stats.highlightRatio * 0.36, 0.02, 0.32);
+  let targetL = 0.51;
+  let exposure = clamp((targetL - stats.p50) * 0.62, -0.24, 0.34);
+  let contrast = clamp(0.15 + (0.23 - stats.stdL) * 0.65, 0.05, 0.32);
+  let shadowLift = clamp(0.07 + stats.shadowRatio * 0.25, 0, 0.28);
+  let highlightRoll = clamp(0.09 + stats.highlightRatio * 0.35, 0.03, 0.32);
   let centerRelight = 0.0;
   let faceRelight = 0.0;
   let skinSmooth = 0.0;
   let eyePop = 0.0;
   let bgDepth = 0.04;
   let bgSoften = 0.0;
-  let vibrance = clamp(0.20 + (0.34 - stats.avgSat) * 0.35, 0.04, 0.38);
-  let warmHighlights = 0.035;
-  let coolShadows = 0.02;
+  let vibrance = clamp(0.21 + (0.34 - stats.avgSat) * 0.35, 0.05, 0.38);
+  let warmHighlights = 0.036;
+  let coolShadows = 0.018;
   let clarity = 0.20;
   let skinClarityMask = 0.7;
   let vignette = 0.10;
@@ -532,54 +539,54 @@ export function generatePsychologyProfile(stats, seed = 0) {
 
   switch (scene.id) {
     case 'backlit_portrait':
-      wbStrength = 0.22;
-      blackStretch = clamp(stats.p02 * 0.35, 0, 0.08);
+      wbStrength = 0.24;
+      blackStretch = clamp(stats.p02 * 0.36, 0, 0.08);
       whiteStretch = 0.0;
-      exposure = clamp((0.50 - stats.p50) * 0.45, -0.10, 0.22);
+      exposure = clamp((0.51 - stats.p50) * 0.46, -0.10, 0.24);
       centerRelight = clamp(0.18 + stats.backlitDelta * 0.45, 0.14, 0.36);
       faceRelight = clamp(0.28 + stats.backlitDelta * 0.75, 0.24, 0.54);
       skinSmooth = faceCount > 0 ? 0.30 : 0.12;
-      eyePop = faceCount > 0 ? 0.42 : 0.0;
+      eyePop = faceCount > 0 ? 0.44 : 0.0;
       bgDepth = 0.08;
-      bgSoften = faceCount > 0 ? 0.15 : 0.0;
+      bgSoften = faceCount > 0 ? 0.16 : 0.0;
       shadowLift = clamp(0.22 + stats.shadowRatio * 0.25, 0.16, 0.38);
       highlightRoll = clamp(0.22 + stats.highlightRatio * 0.35, 0.18, 0.42);
       contrast = 0.12;
-      vibrance = 0.18;
+      vibrance = 0.19;
       warmHighlights = 0.045;
       coolShadows = 0.008;
       clarity = 0.14;
       skinClarityMask = 0.16;
       vignette = 0.09;
       hsl.skinL = 0.055;
-      hsl.skinS = -0.04;
+      hsl.skinS = -0.035;
       hsl.blueL = -0.05;
-      hsl.blueS = 0.10;
+      hsl.blueS = 0.11;
       break;
 
     case 'portrait':
-      wbStrength = 0.24;
+      wbStrength = 0.26;
       blackStretch = clamp(stats.p02 * 0.40, 0, 0.08);
       whiteStretch = clamp((1 - stats.p98) * 0.35, 0, 0.10);
-      exposure = clamp((0.53 - stats.p50) * 0.55, -0.18, 0.28);
+      exposure = clamp((0.54 - stats.p50) * 0.55, -0.16, 0.28);
       centerRelight = stats.backlitDelta > 0.05 ? 0.12 : 0.05;
-      faceRelight = faceCount > 0 ? clamp(0.14 + Math.max(0, 0.54 - stats.faceLuma) * 0.45, 0.10, 0.34) : 0.0;
+      faceRelight = faceCount > 0 ? clamp(0.14 + Math.max(0, 0.55 - stats.faceLuma) * 0.45, 0.10, 0.34) : 0.0;
       skinSmooth = faceCount > 0 ? 0.34 : 0.14;
-      eyePop = faceCount > 0 ? 0.45 : 0.0;
+      eyePop = faceCount > 0 ? 0.46 : 0.0;
       bgDepth = 0.10;
       bgSoften = faceCount > 0 ? 0.18 : 0.0;
       shadowLift = clamp(0.11 + stats.shadowRatio * 0.20, 0.06, 0.24);
       highlightRoll = clamp(0.14 + stats.highlightRatio * 0.28, 0.08, 0.28);
-      contrast = clamp(0.11 + (0.21 - stats.stdL) * 0.45, 0.05, 0.22);
-      vibrance = 0.16;
-      warmHighlights = 0.04;
+      contrast = clamp(0.12 + (0.21 - stats.stdL) * 0.45, 0.05, 0.22);
+      vibrance = 0.17;
+      warmHighlights = 0.042;
       coolShadows = 0.01;
       clarity = 0.16;
       skinClarityMask = 0.14;
-      vignette = 0.12;
-      hsl.skinL = 0.045;
-      hsl.skinS = -0.03;
-      hsl.blueS = 0.08;
+      vignette = 0.11;
+      hsl.skinL = 0.048;
+      hsl.skinS = -0.025;
+      hsl.blueS = 0.09;
       break;
 
     case 'night':
@@ -709,16 +716,28 @@ export function generatePsychologyProfile(stats, seed = 0) {
 
   exposure = clamp(exposure + mood.expD + jitter(0.05), -0.30, 0.38);
   contrast = clamp(contrast + mood.conD + jitter(0.06), 0.04, 0.38);
-  vibrance = clamp(vibrance + mood.vibD + jitter(0.08), 0.04, 0.46);
-  warmHighlights = clamp(warmHighlights + mood.warmD + jitter(0.03), 0.0, 0.14);
-  coolShadows = clamp(coolShadows + mood.coolD + jitter(0.025), 0.0, 0.11);
-  clarity = clamp(clarity + mood.clarD + jitter(0.06), 0.03, 0.40);
-  vignette = clamp(vignette + mood.vigD + jitter(0.04), 0.03, 0.26);
+  shadowLift = clamp(shadowLift + (mood.shD || 0), 0.0, 0.44);
+  highlightRoll = clamp(highlightRoll + (mood.hiD || 0), 0.02, 0.46);
+  skinSmooth = clamp(skinSmooth + (faceCount > 0 ? (mood.smoothD || 0) : 0), 0.0, 0.48);
+  vibrance = clamp(vibrance + mood.vibD + jitter(0.07), 0.04, 0.46);
+  warmHighlights = clamp(warmHighlights + mood.warmD + jitter(0.025), 0.0, 0.14);
+  coolShadows = clamp(coolShadows + mood.coolD + jitter(0.02), 0.0, 0.11);
+  clarity = clamp(clarity + mood.clarD + jitter(0.05), 0.03, 0.40);
+  vignette = clamp(vignette + mood.vigD + jitter(0.03), 0.03, 0.25);
 
   const gray = (stats.avgR + stats.avgG + stats.avgB) / 3 || 128;
-  const wbR = clamp(1 + ((gray / Math.max(20, stats.avgR)) - 1) * wbStrength + jitter(0.025), 0.88, 1.14);
-  const wbG = clamp(1 + ((gray / Math.max(20, stats.avgG)) - 1) * wbStrength * 0.85, 0.92, 1.08);
-  const wbB = clamp(1 + ((gray / Math.max(20, stats.avgB)) - 1) * wbStrength + jitter(0.025), 0.88, 1.14);
+  let wbR = clamp(1 + ((gray / Math.max(20, stats.avgR)) - 1) * wbStrength + jitter(0.02), 0.88, 1.14);
+  let wbG = clamp(1 + ((gray / Math.max(20, stats.avgG)) - 1) * wbStrength * 0.85, 0.92, 1.08);
+  let wbB = clamp(1 + ((gray / Math.max(20, stats.avgB)) - 1) * wbStrength + jitter(0.02), 0.88, 1.14);
+
+  // Automatic fluorescent / indoor green-tint neutralizer (keeps foliage intact)
+  const rbAvg = (stats.avgR + stats.avgB) * 0.5;
+  const greenExcess = clamp((stats.avgG - rbAvg) / Math.max(40, stats.avgG), 0, 0.14);
+  const cleanedGreenCast = scene.id !== 'landscape' && stats.foliageRatio < 0.15 && greenExcess > 0.035;
+  if (cleanedGreenCast) {
+    wbG = clamp(wbG * (1 - greenExcess * 0.34), 0.90, 1.06);
+    wbR = clamp(wbR * (1 + greenExcess * 0.16), 0.90, 1.16);
+  }
 
   const dnaRaw = [
     scene.id.slice(0, 3), moodIdx, faceCount,
@@ -728,7 +747,7 @@ export function generatePsychologyProfile(stats, seed = 0) {
 
   const cues = [
     `Scene: ${scene.label}`,
-    mood.name
+    isPreset ? mood.name : `Custom ${mood.name}`
   ];
   if (faceCount > 0) {
     cues.push(`${vision.method}: ${faceCount} ${faceCount === 1 ? 'Face' : 'Faces'}`);
@@ -736,19 +755,18 @@ export function generatePsychologyProfile(stats, seed = 0) {
   } else if (vision.subject.confidence > 0.35 && bgDepth >= 0.06) {
     cues.push('Subject Saliency Lock');
   }
+  if (cleanedGreenCast) cues.push('Indoor Tint Neutralized');
+  cues.push('Filmic Highlight Glow');
   if (faceRelight > 0.10) cues.push('Face-Locked Studio Fill');
   else if (centerRelight > 0.10) cues.push('Subject Relight');
-  if (bgSoften > 0.08) cues.push('Studio Depth Separation');
-  if (blackStretch > 0.04) cues.push('Auto Dehaze Stretch');
-  if (hsl.blueL < -0.02) cues.push('Deep Sky Blue Sculpt');
-  if (hsl.greenS > 0.05) cues.push('Lush Foliage Boost');
-  if (hsl.neonS > 0.05) cues.push('Night Neon & Clean Blacks');
+  if (blackStretch > 0.04) cues.push('Auto Dehaze');
+  if (hsl.blueL < -0.02) cues.push('Deep Sky Sculpt');
 
   return {
     seed,
     scene,
     vision,
-    moodName: mood.name,
+    moodName: isPreset ? mood.name : `Surprise ${mood.name}`,
     dna: dnaRaw.slice(0, 26).toUpperCase(),
     wbR, wbG, wbB,
     blackStretch, whiteStretch,
@@ -763,7 +781,7 @@ export function generatePsychologyProfile(stats, seed = 0) {
 }
 
 // ==========================================
-// WEBGL2 2-PASS GPU PIPELINE WITH FACE & SUBJECT AWARENESS
+// WEBGL2 2-PASS GPU PIPELINE (WITH FILMIC KNEE + FACE AWARENESS)
 // ==========================================
 const VERT_SRC = `#version 300 es
 in vec2 aPos;
@@ -795,9 +813,9 @@ uniform float uCoolSh;
 uniform float uVignette;
 
 uniform float uFaceCount;
-uniform vec4 uFace0;    // (cx, cyGl, rx, ry)
-uniform vec4 uFace1;    // (cx, cyGl, rx, ry)
-uniform vec4 uSubject;  // (sx, syGl, rx, ry)
+uniform vec4 uFace0;
+uniform vec4 uFace1;
+uniform vec4 uSubject;
 
 uniform vec2 uHslSkin;
 uniform vec2 uHslWarm;
@@ -809,6 +827,15 @@ uniform float uUseHsl;
 float ellipseMask(vec2 uv, vec4 box, float innerEdge, float outerEdge) {
   vec2 d = (uv - box.xy) / max(box.zw, vec2(0.02));
   return 1.0 - smoothstep(innerEdge, outerEdge, length(d));
+}
+
+// Soft-knee filmic highlight roll-off (prevents harsh digital white clipping)
+vec3 filmicSoftKnee(vec3 c) {
+  const float k = 0.82;
+  const float r = 0.22;
+  vec3 hi = max(c - vec3(k), vec3(0.0));
+  vec3 rolled = vec3(k) + r * (hi / (vec3(r) + hi));
+  return mix(c, rolled, step(vec3(k), c));
 }
 
 vec3 rgbToHsl(vec3 c) {
@@ -846,20 +873,15 @@ vec3 hslToRgb(vec3 hsl) {
 void main() {
   vec4 src = texture(uTex, vUv);
 
-  // Compute on-device face & subject masks
   float fMask = 0.0;
-  if (uFaceCount >= 0.5) {
-    fMask = max(fMask, ellipseMask(vUv, uFace0, 0.55, 1.45));
-  }
-  if (uFaceCount >= 1.5) {
-    fMask = max(fMask, ellipseMask(vUv, uFace1, 0.55, 1.45));
-  }
+  if (uFaceCount >= 0.5) fMask = max(fMask, ellipseMask(vUv, uFace0, 0.55, 1.45));
+  if (uFaceCount >= 1.5) fMask = max(fMask, ellipseMask(vUv, uFace1, 0.55, 1.45));
   float subMask = max(fMask, ellipseMask(vUv, uSubject, 0.45, 1.45));
   vec2 subDelta = (vUv - uSubject.xy) * 2.0;
   float subDist2 = dot(subDelta, subDelta);
 
   // 1. Auto-levels dehaze stretch + White Balance + Exposure
-  vec3 rgb = clamp((src.rgb - vec3(uBlackStretch)) * uInvSpan, 0.0, 1.15) * uWb * uExpMult;
+  vec3 rgb = max((src.rgb - vec3(uBlackStretch)) * uInvSpan, vec3(0.0)) * uWb * uExpMult;
 
   // 2. Face-locked studio fill light + subject relight + shadow/highlight recovery
   float lum = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
@@ -873,12 +895,12 @@ void main() {
     : 0.0;
   float bgPull = uBgDepth * (1.0 - subMask);
   float toneGain = 1.0 + uShadowLift * shMask + max(faceBoost, subBoost) - uHighlightRoll * hiMask - bgPull;
-  rgb *= max(0.2, toneGain);
+  rgb = filmicSoftKnee(rgb * max(0.2, toneGain));
 
   // 3. Filmic S-curve contrast
   vec3 sc = clamp(rgb, 0.0, 1.0);
   vec3 s = sc * sc * (3.0 - 2.0 * sc);
-  rgb = sc + (s - sc) * (uContrast * 2.1);
+  rgb = sc + (s - sc) * (uContrast * 2.05);
 
   // 4. Selective 6-Band Scene HSL Sculpting
   if (uUseHsl > 0.5) {
@@ -918,7 +940,7 @@ void main() {
     }
   }
 
-  // 5. Skin-protected vibrance (slightly calmer in background for depth pop)
+  // 5. Skin-protected vibrance
   float mxC = max(rgb.r, max(rgb.g, rgb.b));
   float mnC = min(rgb.r, min(rgb.g, rgb.b));
   float satNow = mxC - mnC;
@@ -956,7 +978,7 @@ uniform float uBgSoften;
 uniform float uFaceCount;
 uniform vec4 uFace0;
 uniform vec4 uFace1;
-uniform vec4 uEye0;    // (eyeLx, eyeLyGl, eyeRx, eyeRyGl)
+uniform vec4 uEye0;
 uniform vec4 uEye1;
 uniform vec4 uSubject;
 
@@ -998,7 +1020,6 @@ void main() {
   vec3 sBC = texture(uTex, vUv + vec2(      0.0, -uTexel.y)).rgb;
   vec3 sBR = texture(uTex, vUv + vec2( uTexel.x, -uTexel.y)).rgb;
 
-  // Face, Eye & Subject masks
   float fMask = 0.0;
   float eMask = 0.0;
   if (uFaceCount >= 0.5) {
@@ -1014,7 +1035,6 @@ void main() {
   vec3 outRgb = c0;
   bool skinPx = isSkin(c0);
 
-  // 1. Edge-Preserving Bilateral Skin Silk inside detected face (protecting eyes & edges)
   if (uSkinSmooth > 0.01 && fMask > 0.02 && skinPx && eMask < 0.35) {
     float invSigma2 = 1.0 / (2.0 * 0.068 * 0.068);
     vec3 acc = c0 * 2.0;
@@ -1031,7 +1051,6 @@ void main() {
     outRgb = mix(outRgb, smoothRgb, clamp(blendAmt, 0.0, 0.55));
   }
 
-  // 2. Smart Clarity + Eye Clarity Pop + Subtle Background Optical Softening
   vec3 blurRgb = (sTL + 2.0 * sTC + sTR + 2.0 * sML + 4.0 * c0 + 2.0 * sMR + sBL + 2.0 * sBC + sBR) / 16.0;
   float blurL = lumaOf(blurRgb);
 
@@ -1044,7 +1063,6 @@ void main() {
   float diff = (cL - blurL) * (localClarity * 0.92);
   outRgb += vec3(diff);
 
-  // 3. Subtle specular catchlight sparkle inside detected eyes
   if (uEyePop > 0.02 && eMask > 0.05) {
     float catchlight = smoothstep(0.36, 0.86, cL) * eMask * uEyePop * 0.09;
     outRgb += vec3(catchlight);
@@ -1093,12 +1111,8 @@ function getGpu() {
   try {
     const canvas = document.createElement('canvas');
     const gl = canvas.getContext('webgl2', {
-      alpha: false,
-      antialias: false,
-      depth: false,
-      stencil: false,
-      preserveDrawingBuffer: true,
-      powerPreference: 'high-performance'
+      alpha: false, antialias: false, depth: false, stencil: false,
+      preserveDrawingBuffer: true, powerPreference: 'high-performance'
     });
     if (!gl) { gpuFailed = true; return null; }
 
@@ -1150,9 +1164,7 @@ function getGpu() {
     gpu = {
       canvas, gl, p1, p2, vao, texInput, texFbo, fbo, u1, u2,
       maxTex: gl.getParameter(gl.MAX_TEXTURE_SIZE) || 4096,
-      lastImg: null,
-      fboW: 0,
-      fboH: 0
+      lastImg: null, fboW: 0, fboH: 0
     };
     return gpu;
   } catch (err) {
@@ -1167,7 +1179,6 @@ function packVisionForGl(vision) {
   const sub = vision?.subject || { x: 0.5, y: 0.5, rx: 0.36, ry: 0.36 };
   const f0 = faces[0] || { cx: 0.5, cy: 0.5, rx: 0.15, ry: 0.2, eyeLx: 0.45, eyeLy: 0.45, eyeRx: 0.55, eyeRy: 0.45 };
   const f1 = faces[1] || f0;
-  // Convert 2D top-down y -> WebGL bottom-up vUv.y (1.0 - y)
   return {
     faceCount: Math.min(2, faces.length),
     face0: [f0.cx, 1 - f0.cy, f0.rx, f0.ry],
@@ -1230,7 +1241,6 @@ function renderViaWebGL2(img, profile, w, h) {
   gl.bindVertexArray(vao);
   gl.viewport(0, 0, w, h);
 
-  // PASS 1: Face-Aware Relight + Tone + 6-Band HSL -> FBO
   gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
   gl.useProgram(p1);
   gl.activeTexture(gl.TEXTURE0);
@@ -1262,7 +1272,6 @@ function renderViaWebGL2(img, profile, w, h) {
   gl.uniform1f(u1.uUseHsl, useHsl);
   gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 
-  // PASS 2: Bilateral Skin Silk + Eye Clarity Pop + Studio Depth -> Output
   gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   gl.useProgram(p2);
   gl.activeTexture(gl.TEXTURE0);
@@ -1292,6 +1301,12 @@ function renderViaWebGL2(img, profile, w, h) {
 function smoothstep(e0, e1, x) {
   const t = clamp((x - e0) / (e1 - e0), 0, 1);
   return t * t * (3 - 2 * t);
+}
+
+function filmicSoftKneeVal(x) {
+  if (x <= 0.82) return x;
+  const hi = x - 0.82;
+  return 0.82 + 0.22 * (hi / (0.22 + hi));
 }
 
 function applySmartClarityCpu(data, w, h, amount, skinMaskWeight) {
@@ -1365,9 +1380,9 @@ function renderViaCpu(img, profile, canvas, ctx, w, h) {
       const sd = Math.hypot((nx - sub.x) / Math.max(0.02, sub.rx), (ny - sub.y) / Math.max(0.02, sub.ry));
       const subMask = Math.max(fMask, 1 - smoothstep(0.45, 1.45, sd));
 
-      let r = clamp((d[i] / 255 - blackStretch) * invSpan, 0, 1.15) * wbR * expMult;
-      let g = clamp((d[i + 1] / 255 - blackStretch) * invSpan, 0, 1.15) * wbG * expMult;
-      let b = clamp((d[i + 2] / 255 - blackStretch) * invSpan, 0, 1.15) * wbB * expMult;
+      let r = Math.max(0, (d[i] / 255 - blackStretch) * invSpan) * wbR * expMult;
+      let g = Math.max(0, (d[i + 1] / 255 - blackStretch) * invSpan) * wbG * expMult;
+      let b = Math.max(0, (d[i + 2] / 255 - blackStretch) * invSpan) * wbB * expMult;
 
       let lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
       const shMask = Math.pow(clamp(1 - lum, 0, 1), 2.0);
@@ -1375,12 +1390,14 @@ function renderViaCpu(img, profile, canvas, ctx, w, h) {
       const faceBoost = faceRelight > 0.005 ? faceRelight * fMask * (0.35 + 0.65 * shMask) : 0;
       const subBoost = centerRelight > 0.01 ? centerRelight * Math.exp(-dist2 * 1.35) * shMask : 0;
       const toneGain = Math.max(0.2, 1 + shadowLift * shMask + Math.max(faceBoost, subBoost) - highlightRoll * hiMask - bgDepth * (1 - subMask));
-      r *= toneGain; g *= toneGain; b *= toneGain;
+      r = filmicSoftKneeVal(r * toneGain);
+      g = filmicSoftKneeVal(g * toneGain);
+      b = filmicSoftKneeVal(b * toneGain);
 
       const sCurve = (v) => {
         const c = clamp(v, 0, 1);
         const s = c * c * (3 - 2 * c);
-        return c + (s - c) * contrast * 2.1;
+        return c + (s - c) * contrast * 2.05;
       };
       r = sCurve(r); g = sCurve(g); b = sCurve(b);
 
@@ -1489,4 +1506,72 @@ export function renderProcessedCanvas(img, profile, options = {}) {
 
   if (watermark) bakeWatermark(ctx, w, h);
   return outCanvas;
+}
+
+// ==========================================
+// INSTANT 4-LOOK AUTOMATIC TAP STRIP (ZERO SLIDERS)
+// ==========================================
+export function highlightActiveLook(activeSeed) {
+  const wrap = document.getElementById('instantLookStrip');
+  if (!wrap) return;
+  wrap.querySelectorAll('.look-card').forEach((btn) => {
+    const s = Number(btn.dataset.seed);
+    btn.classList.toggle('active', s === activeSeed);
+  });
+}
+
+export function mountInstantLookStrip(img, stats, activeSeed, onPickLook) {
+  if (typeof document === 'undefined' || !img || !stats) return;
+
+  let wrap = document.getElementById('instantLookStrip');
+  if (!wrap) {
+    wrap = document.createElement('div');
+    wrap.id = 'instantLookStrip';
+    wrap.className = 'look-strip-wrap';
+    const anchor =
+      document.querySelector('#cues, .cues, .chips, #dnaLine, .dna-line, .controls, .actions') ||
+      document.querySelector('#studioSection, main section.card');
+    if (anchor && anchor.parentNode) {
+      if (anchor.matches('#studioSection, main section.card')) anchor.appendChild(wrap);
+      else anchor.parentNode.insertBefore(wrap, anchor);
+    } else {
+      return;
+    }
+  }
+
+  wrap.innerHTML = `
+    <div class="look-strip-head">
+      <span class="look-strip-title">Instant Auto Looks</span>
+      <span class="look-strip-sub">1-tap automatic • zero manual tweaks</span>
+    </div>
+    <div class="look-strip-grid"></div>
+  `;
+  const grid = wrap.querySelector('.look-strip-grid');
+
+  LOOK_PRESETS.forEach((preset) => {
+    const prof = generatePsychologyProfile(stats, preset.seed);
+    const thumbCanvas = renderProcessedCanvas(img, prof, { maxEdge: 170, watermark: false });
+
+    const card = document.createElement('button');
+    card.type = 'button';
+    card.className = 'look-card' + (preset.seed === activeSeed ? ' active' : '');
+    card.dataset.seed = String(preset.seed);
+
+    const imgWrap = document.createElement('div');
+    imgWrap.className = 'look-thumb';
+    thumbCanvas.className = 'look-canvas';
+    imgWrap.appendChild(thumbCanvas);
+
+    const meta = document.createElement('div');
+    meta.className = 'look-meta';
+    meta.innerHTML = `<div class="look-name">${preset.name}</div><div class="look-tag">${preset.tag}</div>`;
+
+    card.appendChild(imgWrap);
+    card.appendChild(meta);
+    card.addEventListener('click', () => {
+      highlightActiveLook(preset.seed);
+      if (typeof onPickLook === 'function') onPickLook(preset.seed);
+    });
+    grid.appendChild(card);
+  });
 }
