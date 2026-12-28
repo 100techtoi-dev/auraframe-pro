@@ -724,3 +724,301 @@ export function composeDslrStudioCanvas(enhancedCanvas, maskCanvas, modeId) {
   ctx.drawImage(fg, 0, 0, w, h);
   return out;
 }
+
+// ==========================================
+// STAGE 2: UNIVERSAL PRODUCT STUDIO (ORMBG APACHE-2.0 WORKER + MARKETPLACE STAGES)
+// ==========================================
+export const PRODUCT_PRESETS = [
+  { id: 'amazon_white',   name: 'Amazon / Flipkart', sub: '1600×1600 • Pure White',   w: 1600, h: 1600, fill: 0.84, bg: 'pure_white',   shadow: true,  format: 'jpeg', badge: 'Amazon/Flipkart 85% Fill ✓' },
+  { id: 'meesho_square',  name: 'Meesho Catalog',    sub: '1200×1200 • Studio Light', w: 1200, h: 1200, fill: 0.82, bg: 'warm_white',   shadow: true,  format: 'jpeg', badge: 'Meesho 1:1 Catalog Ready ✓' },
+  { id: 'luxury_marble',  name: 'White Marble',      sub: '1400×1400 • Soft Stage',   w: 1400, h: 1400, fill: 0.78, bg: 'marble',       shadow: true,  format: 'jpeg', badge: 'Studio Marble Stage ✓' },
+  { id: 'insta_boutique', name: 'Insta Shop (4:5)',  sub: '1200×1500 • Soft Cream',   w: 1200, h: 1500, fill: 0.78, bg: 'cream_peach',  shadow: true,  format: 'jpeg', badge: 'Instagram 4:5 Feed Ready ✓' },
+  { id: 'dark_luxury',    name: 'Dark Luxury',       sub: '1400×1400 • Spotlight',    w: 1400, h: 1400, fill: 0.78, bg: 'dark_luxury',  shadow: true,  format: 'jpeg', badge: 'Dark Studio Spotlight ✓' },
+  { id: 'transparent',    name: 'Transparent PNG',   sub: 'Alpha Cutout • Canva',     w: 1400, h: 1400, fill: 0.88, bg: 'transparent',  shadow: false, format: 'png',  badge: 'Lossless Alpha PNG ✓' }
+];
+
+let productWorker = null;
+let productWorkerJobSeq = 0;
+let cachedProductImg = null;
+let cachedProductCutout = null; // { maskCanvas, bbox, ms }
+
+export function clearProductAiCache() {
+  cachedProductImg = null;
+  cachedProductCutout = null;
+}
+
+function getProductWorker() {
+  if (!productWorker) {
+    productWorker = new Worker('./product-worker.js', { type: 'module' });
+  }
+  return productWorker;
+}
+
+export async function getProductCutoutMask(img, onStatus) {
+  if (cachedProductImg === img && cachedProductCutout) return cachedProductCutout;
+
+  // Prepare crisp <=1024px RGB JPEG blob for fast off-thread inference
+  const maxEdge = 1024;
+  const scale = Math.min(1, maxEdge / Math.max(img.naturalWidth, img.naturalHeight));
+  const sw = Math.max(32, Math.round(img.naturalWidth * scale));
+  const sh = Math.max(32, Math.round(img.naturalHeight * scale));
+  const prep = document.createElement('canvas');
+  prep.width = sw;
+  prep.height = sh;
+  const pctx = prep.getContext('2d');
+  pctx.fillStyle = '#FFFFFF';
+  pctx.fillRect(0, 0, sw, sh);
+  pctx.drawImage(img, 0, 0, sw, sh);
+
+  const blob = await new Promise((resolve) => prep.toBlob(resolve, 'image/jpeg', 0.94));
+  const worker = getProductWorker();
+  const jobId = ++productWorkerJobSeq;
+
+  const result = await new Promise((resolve, reject) => {
+    const onMsg = (ev) => {
+      const msg = ev.data || {};
+      if (msg.jobId !== jobId) return;
+      if (msg.type === 'status') {
+        if (onStatus) onStatus(msg.text);
+      } else if (msg.type === 'result') {
+        worker.removeEventListener('message', onMsg);
+        worker.removeEventListener('error', onErr);
+        resolve(msg);
+      } else if (msg.type === 'error') {
+        worker.removeEventListener('message', onMsg);
+        worker.removeEventListener('error', onErr);
+        reject(new Error(msg.message));
+      }
+    };
+    const onErr = (err) => {
+      worker.removeEventListener('message', onMsg);
+      worker.removeEventListener('error', onErr);
+      reject(new Error(err?.message || 'Product AI worker error'));
+    };
+    worker.addEventListener('message', onMsg);
+    worker.addEventListener('error', onErr);
+    worker.postMessage({ jobId, blob });
+  });
+
+  const mw = result.width;
+  const mh = result.height;
+  const alpha = new Uint8ClampedArray(result.alphaBuffer);
+
+  const maskCanvas = document.createElement('canvas');
+  maskCanvas.width = mw;
+  maskCanvas.height = mh;
+  const mctx = maskCanvas.getContext('2d');
+  const imgData = mctx.createImageData(mw, mh);
+  const d = imgData.data;
+
+  let minX = mw, maxX = 0, minY = mh, maxY = 0, solidPx = 0;
+  for (let y = 0; y < mh; y++) {
+    const row = y * mw;
+    for (let x = 0; x < mw; x++) {
+      const p = row + x;
+      const aRaw = alpha[p];
+      // Clean faint background haze while keeping soft anti-aliased edges
+      const aClean = aRaw < 16 ? 0 : (aRaw > 240 ? 255 : Math.round(((aRaw - 16) / 224) * 255));
+      const o = p * 4;
+      d[o] = 255;
+      d[o + 1] = 255;
+      d[o + 2] = 255;
+      d[o + 3] = aClean;
+
+      if (aClean >= 36) {
+        solidPx++;
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+      }
+    }
+  }
+  mctx.putImageData(imgData, 0, 0);
+
+  const bbox = (solidPx > 40 && maxX > minX && maxY > minY)
+    ? {
+        x: minX / mw,
+        y: minY / mh,
+        w: (maxX - minX + 1) / mw,
+        h: (maxY - minY + 1) / mh
+      }
+    : { x: 0, y: 0, w: 1, h: 1 };
+
+  cachedProductImg = img;
+  cachedProductCutout = { maskCanvas, bbox, ms: result.ms };
+  return cachedProductCutout;
+}
+
+function drawProductBackdrop(ctx, w, h, bgType) {
+  if (bgType === 'transparent') {
+    ctx.clearRect(0, 0, w, h);
+    return;
+  }
+  if (bgType === 'pure_white') {
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(0, 0, w, h);
+    return;
+  }
+  if (bgType === 'warm_white') {
+    const g = ctx.createRadialGradient(w * 0.5, h * 0.44, w * 0.08, w * 0.5, h * 0.5, Math.max(w, h) * 0.78);
+    g.addColorStop(0, '#FFFFFF');
+    g.addColorStop(0.7, '#FAF9F6');
+    g.addColorStop(1, '#EFECE6');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, w, h);
+    return;
+  }
+  if (bgType === 'cream_peach') {
+    const g = ctx.createLinearGradient(0, 0, 0, h);
+    g.addColorStop(0, '#FFF8F1');
+    g.addColorStop(0.62, '#FDEEE0');
+    g.addColorStop(1, '#F3DFCE');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, w, h);
+    // Subtle studio horizon floor
+    const fg = ctx.createLinearGradient(0, h * 0.74, 0, h);
+    fg.addColorStop(0, 'rgba(255,255,255,0.28)');
+    fg.addColorStop(1, 'rgba(180,140,110,0.12)');
+    ctx.fillStyle = fg;
+    ctx.fillRect(0, h * 0.74, w, h * 0.26);
+    return;
+  }
+  if (bgType === 'dark_luxury') {
+    const g = ctx.createRadialGradient(w * 0.5, h * 0.42, w * 0.05, w * 0.5, h * 0.5, Math.max(w, h) * 0.75);
+    g.addColorStop(0, '#334155');
+    g.addColorStop(0.5, '#111827');
+    g.addColorStop(1, '#05070D');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, w, h);
+    const floor = ctx.createLinearGradient(0, h * 0.72, 0, h);
+    floor.addColorStop(0, 'rgba(255,255,255,0.03)');
+    floor.addColorStop(1, 'rgba(0,0,0,0.45)');
+    ctx.fillStyle = floor;
+    ctx.fillRect(0, h * 0.72, w, h * 0.28);
+    return;
+  }
+  if (bgType === 'marble') {
+    // Clean sunlit marble studio wall + veined marble plinth tabletop
+    const wall = ctx.createLinearGradient(0, 0, 0, h * 0.72);
+    wall.addColorStop(0, '#F8FAFC');
+    wall.addColorStop(1, '#E2E8F0');
+    ctx.fillStyle = wall;
+    ctx.fillRect(0, 0, w, h * 0.72);
+
+    const table = ctx.createLinearGradient(0, h * 0.70, 0, h);
+    table.addColorStop(0, '#FFFFFF');
+    table.addColorStop(0.4, '#F1F5F9');
+    table.addColorStop(1, '#CBD5E1');
+    ctx.fillStyle = table;
+    ctx.fillRect(0, h * 0.70, w, h * 0.30);
+
+    // Subtle organic marble veins on tabletop
+    ctx.save();
+    ctx.strokeStyle = 'rgba(148,163,184,0.22)';
+    ctx.lineWidth = Math.max(2, w * 0.003);
+    for (let k = 0; k < 5; k++) {
+      ctx.beginPath();
+      const y0 = h * (0.74 + k * 0.052);
+      ctx.moveTo(0, y0);
+      ctx.bezierCurveTo(w * 0.28, y0 - h * 0.025, w * 0.62, y0 + h * 0.03, w, y0 - h * 0.01);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+}
+
+export function drawCheckerboard(ctx, w, h, size = 18) {
+  for (let y = 0; y < h; y += size) {
+    for (let x = 0; x < w; x += size) {
+      ctx.fillStyle = ((Math.floor(x / size) + Math.floor(y / size)) % 2 === 0) ? '#1e293b' : '#0f172a';
+      ctx.fillRect(x, y, size, size);
+    }
+  }
+}
+
+export function composeProductStageCanvas(polishedSrcCanvas, cutout, preset) {
+  const { maskCanvas, bbox } = cutout;
+  const outW = preset.w;
+  const outH = preset.h;
+
+  // Build isolated RGBA cutout of the polished source image
+  const srcW = polishedSrcCanvas.width;
+  const srcH = polishedSrcCanvas.height;
+  const iso = document.createElement('canvas');
+  iso.width = srcW;
+  iso.height = srcH;
+  const ictx = iso.getContext('2d');
+  ictx.drawImage(polishedSrcCanvas, 0, 0, srcW, srcH);
+  ictx.globalCompositeOperation = 'destination-in';
+  ictx.drawImage(maskCanvas, 0, 0, srcW, srcH);
+
+  // Crop tightly to subject bounding box
+  const sx = Math.max(0, Math.floor(bbox.x * srcW));
+  const sy = Math.max(0, Math.floor(bbox.y * srcH));
+  const sw = Math.max(1, Math.min(srcW - sx, Math.ceil(bbox.w * srcW)));
+  const sh = Math.max(1, Math.min(srcH - sy, Math.ceil(bbox.h * srcH)));
+
+  const out = document.createElement('canvas');
+  out.width = outW;
+  out.height = outH;
+  const ctx = out.getContext('2d');
+
+  drawProductBackdrop(ctx, outW, outH, preset.bg);
+
+  // Fit product cleanly at official fill percentage (e.g., 84% for Amazon/Flipkart)
+  const maxDrawW = outW * preset.fill;
+  const maxDrawH = outH * (preset.shadow ? preset.fill * 0.94 : preset.fill);
+  const fit = Math.min(maxDrawW / sw, maxDrawH / sh);
+  const dw = Math.round(sw * fit);
+  const dh = Math.round(sh * fit);
+  const dx = Math.round((outW - dw) * 0.5);
+  const dy = Math.round((outH - dh) * (preset.shadow ? 0.47 : 0.5));
+
+  // Realistic grounded studio contact shadow right beneath product base
+  if (preset.shadow) {
+    const shCx = outW * 0.5;
+    const shCy = dy + dh - Math.max(4, dh * 0.018);
+    const shRx = Math.max(24, dw * 0.42);
+    const shRy = Math.max(8, dh * 0.055);
+    const isDark = preset.bg === 'dark_luxury';
+
+    ctx.save();
+    ctx.translate(shCx, shCy);
+    ctx.scale(1, shRy / shRx);
+
+    // Wide soft ambient studio shadow
+    const amb = ctx.createRadialGradient(0, 0, shRx * 0.08, 0, 0, shRx);
+    amb.addColorStop(0, isDark ? 'rgba(0,0,0,0.72)' : 'rgba(15,23,42,0.28)');
+    amb.addColorStop(0.55, isDark ? 'rgba(0,0,0,0.34)' : 'rgba(15,23,42,0.11)');
+    amb.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = amb;
+    ctx.beginPath();
+    ctx.arc(0, 0, shRx, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Tight crisp contact core directly under base
+    const core = ctx.createRadialGradient(0, 0, 1, 0, 0, shRx * 0.58);
+    core.addColorStop(0, isDark ? 'rgba(0,0,0,0.85)' : 'rgba(15,23,42,0.34)');
+    core.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = core;
+    ctx.beginPath();
+    ctx.arc(0, 0, shRx * 0.58, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(iso, sx, sy, sw, sh, dx, dy, dw, dh);
+  return out;
+}
+
+export async function exportCanvasBlob(canvas, { format = 'jpeg', minKB = 0, maxKB = 0, quality = 0.96 } = {}) {
+  if (format === 'png') {
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+    return { blob, kb: +(blob.size / 1024).toFixed(1), ext: 'png' };
+  }
+  const packed = await exportExactKBBlob(canvas, { minKB, maxKB, quality });
+  return { ...packed, ext: 'jpg' };
+}

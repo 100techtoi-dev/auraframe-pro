@@ -404,3 +404,14 @@ footer { text-align: center; color: var(--muted); font-size: 12px; padding: 16px
   .mode-title { font-size: 12px; }
   .mode-sub { font-size: 9.5px; }
 }
+
+/* Stage 2: 4-Tab Responsive Grid (4-col desktop, 2x2 thumb-friendly mobile) */
+.mode-tabs-4 {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+@media (max-width: 680px) {
+  .mode-tabs-4 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 7px;
+  }
+}

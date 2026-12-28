@@ -11,16 +11,22 @@ import {
 import {
   PASSPORT_PRESETS,
   PASSPORT_BGS,
+  PRODUCT_PRESETS,
   DOC_PRESETS,
   DSLR_MODES,
   clearAiImageCache,
+  clearProductAiCache,
   getPersonMaskCanvas,
   detectPortraitGeometry,
   composePassportCanvas,
   renderSignatureCanvas,
   renderDocumentScanCanvas,
   composeDslrStudioCanvas,
+  getProductCutoutMask,
+  composeProductStageCanvas,
+  drawCheckerboard,
   exportExactKBBlob,
+  exportCanvasBlob,
   bakePreviewWatermark
 } from './ai-studio.js';
 
@@ -33,10 +39,11 @@ let authMode = 'login';
 let deferredInstall = null;
 
 // Active studio state
-let activeMode = 'passport'; // 'passport' | 'scanner' | 'studio'
+let activeMode = 'passport'; // 'passport' | 'product' | 'scanner' | 'studio'
 let selectedPassportId = 'in_passport';
 let selectedPassportBg = '#FFFFFF';
 let makePrintSheet = false;
+let selectedProductId = 'amazon_white';
 let selectedDocId = 'flatbed_200';
 let selectedDslrMode = 'bokeh';
 let activeStudioSeed = 0;
@@ -47,7 +54,7 @@ let currentProfile = null;
 let originalPreviewCanvas = null;
 let enhancedPreviewCanvas = null;
 let latestCleanCanvas = null;
-let latestExportMeta = { filename: 'AuraFramePro.jpg', minKB: 0, maxKB: 0, kb: 0 };
+let latestExportMeta = { filename: 'AuraFramePro.jpg', minKB: 0, maxKB: 0, format: 'jpeg', kb: 0 };
 let renderJobSeq = 0;
 
 function toast(msg) {
@@ -118,6 +125,13 @@ function renderModeControls() {
     </button>
   `).join('');
 
+  $('productPresetGrid').innerHTML = PRODUCT_PRESETS.map((p) => `
+    <button class="preset-btn ${p.id === selectedProductId ? 'active' : ''}" data-prod="${p.id}" type="button">
+      <strong>${p.name}</strong>
+      <span>${p.sub}</span>
+    </button>
+  `).join('');
+
   $('docPresetGrid').innerHTML = DOC_PRESETS.map((p) => `
     <button class="preset-btn ${p.id === selectedDocId ? 'active' : ''}" data-did="${p.id}" type="button">
       <strong>${p.name}</strong>
@@ -153,6 +167,14 @@ function renderModeControls() {
     });
   });
 
+  $('productPresetGrid').querySelectorAll('.preset-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      selectedProductId = btn.dataset.prod;
+      renderModeControls();
+      if (loadedImg) runActiveMode();
+    });
+  });
+
   $('docPresetGrid').querySelectorAll('.preset-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
       selectedDocId = btn.dataset.did;
@@ -181,6 +203,11 @@ function updateModeChrome() {
       sub: 'Auto white background • Auto head straightening • Exact 20–50 KB • 8-Photo Print Sheet',
       splitRight: 'Portal Ready'
     },
+    product: {
+      title: 'Tap to Upload Any Product (Saree, Jewelry, Shoe, Bottle)',
+      sub: 'Universal AI Cutout • Pure Amazon/Meesho White, Marble & Transparent PNG • 100% On-Device',
+      splitRight: 'Studio Stage'
+    },
     scanner: {
       title: 'Tap to Upload Document, Marksheet or ID Photo',
       sub: 'Removes yellow light & shadows • Crisp flatbed white • Hits exact 50 / 100 / 200 KB limit',
@@ -198,6 +225,7 @@ function updateModeChrome() {
   $('splitRightLabel').textContent = c.splitRight;
 
   $('passportBar').style.display = activeMode === 'passport' ? 'block' : 'none';
+  $('productBar').style.display = activeMode === 'product' ? 'block' : 'none';
   $('scannerBar').style.display = activeMode === 'scanner' ? 'block' : 'none';
   $('studioBar').style.display = activeMode === 'studio' ? 'block' : 'none';
   $('autoBestBtn').style.display = activeMode === 'studio' ? 'inline-flex' : 'none';
@@ -260,7 +288,7 @@ function drawSplitComparison() {
   }
 }
 
-function makeWatermarkedDisplayCanvas(cleanCanvas, minDisplayW = 540, wmText) {
+function makeWatermarkedDisplayCanvas(cleanCanvas, minDisplayW = 540, wmText, showChecker = false) {
   const scale = cleanCanvas.width < minDisplayW
     ? Math.min(3.5, minDisplayW / Math.max(1, cleanCanvas.width))
     : Math.min(1, 860 / Math.max(cleanCanvas.width, cleanCanvas.height));
@@ -270,6 +298,7 @@ function makeWatermarkedDisplayCanvas(cleanCanvas, minDisplayW = 540, wmText) {
   disp.width = dw;
   disp.height = dh;
   const dctx = disp.getContext('2d');
+  if (showChecker) drawCheckerboard(dctx, dw, dh, 18);
   dctx.imageSmoothingEnabled = true;
   dctx.drawImage(cleanCanvas, 0, 0, dw, dh);
   bakePreviewWatermark(dctx, dw, dh, wmText);
@@ -295,6 +324,7 @@ async function runPassportMode(jobId) {
       filename: `AuraFramePro-Signature-${preset.w}x${preset.h}.jpg`,
       minKB: preset.minKB,
       maxKB: preset.maxKB,
+      format: 'jpeg',
       kb: packed.kb,
       dna: `SIG-${preset.w}X${preset.h}`
     };
@@ -318,7 +348,6 @@ async function runPassportMode(jobId) {
     return;
   }
 
-  // Passport / Exam Portrait Mode
   const [maskCanvas, geom] = await Promise.all([
     getPersonMaskCanvas(loadedImg, (s) => { if (jobId === renderJobSeq) setAiStatus(s); }),
     detectPortraitGeometry(loadedImg, imgStats?.vision, (s) => { if (jobId === renderJobSeq) setAiStatus(s); })
@@ -329,7 +358,6 @@ async function runPassportMode(jobId) {
   geom.origW = loadedImg.naturalWidth;
   geom.origH = loadedImg.naturalHeight;
 
-  // Lightly polish skin & exposure using AuraFrame WebGL2 before cutout
   const baseProf = generatePsychologyProfile(imgStats, 0);
   const studioPolished = renderProcessedCanvas(loadedImg, baseProf, { maxEdge: 1400, watermark: false });
   const cleanOut = composePassportCanvas(studioPolished, maskCanvas, geom, preset, selectedPassportBg, makePrintSheet);
@@ -347,6 +375,7 @@ async function runPassportMode(jobId) {
       : `AuraFramePro-${preset.id}-${preset.w}x${preset.h}.jpg`,
     minKB: sizeOpts.minKB,
     maxKB: sizeOpts.maxKB,
+    format: 'jpeg',
     kb: packed.kb,
     dna: `${preset.id.toUpperCase()}-${makePrintSheet ? 'SHEET' : `${preset.w}X${preset.h}`}`
   };
@@ -380,6 +409,57 @@ async function runPassportMode(jobId) {
   drawSplitComparison();
 }
 
+async function runProductMode(jobId) {
+  const preset = PRODUCT_PRESETS.find((p) => p.id === selectedProductId) || PRODUCT_PRESETS[0];
+  const compEl = $('complianceRow');
+  $('cuesRow').innerHTML = '';
+
+  const cutout = await getProductCutoutMask(loadedImg, (s) => {
+    if (jobId === renderJobSeq) setAiStatus(s);
+  });
+  if (jobId !== renderJobSeq) return;
+
+  setAiStatus('Polishing product light & building marketplace studio stage...');
+  await new Promise((r) => setTimeout(r, 15));
+  if (jobId !== renderJobSeq) return;
+
+  // Polish product colors & sharpness via WebGL2 before placing on studio stage
+  const prodProf = generatePsychologyProfile(imgStats, 0);
+  const polishedSrc = renderProcessedCanvas(loadedImg, prodProf, { maxEdge: 1600, watermark: false });
+  const cleanStage = composeProductStageCanvas(polishedSrc, cutout, preset);
+
+  latestCleanCanvas = cleanStage;
+  latestExportMeta = {
+    filename: `AuraFramePro-${preset.id}-${preset.w}x${preset.h}.${preset.format === 'png' ? 'png' : 'jpg'}`,
+    minKB: 0,
+    maxKB: 0,
+    format: preset.format,
+    dna: `PROD-${preset.id.toUpperCase()}`
+  };
+
+  originalPreviewCanvas = null;
+  $('splitRow').style.display = 'none';
+  enhancedPreviewCanvas = makeWatermarkedDisplayCanvas(
+    cleanStage,
+    680,
+    preset.format === 'png' ? 'AURAFRAME PRO • ALPHA PNG PREVIEW • ₹1 HD' : 'AURAFRAME PRO • PRODUCT STUDIO • ₹1 HD',
+    preset.bg === 'transparent'
+  );
+
+  const checks = [
+    'Universal AI Cutout ✓',
+    preset.badge,
+    preset.shadow ? 'Studio Contact Shadow ✓' : 'Clean Alpha Edges ✓',
+    `${preset.w}×${preset.h} HD ${preset.format.toUpperCase()} ✓`
+  ];
+  compEl.style.display = 'flex';
+  compEl.innerHTML = checks.map((c) => `<span class="ok-badge">${c}</span>`).join('');
+  $('dnaInfo').textContent = `ORMBG On-Device AI (${cutout.ms}ms) • WebGL2 Light-Box Polish • 100% Private • ₹0 Cloud Upload`;
+  $('downloadBtn').textContent = `Download ${preset.name} ${preset.format.toUpperCase()} (1 Credit)`;
+  setAiStatus('');
+  drawSplitComparison();
+}
+
 async function runScannerMode(jobId) {
   const preset = DOC_PRESETS.find((p) => p.id === selectedDocId) || DOC_PRESETS[0];
   setAiStatus('Removing shadows & yellow lighting...');
@@ -395,6 +475,7 @@ async function runScannerMode(jobId) {
     filename: `AuraFramePro-Scan-${preset.id}.jpg`,
     minKB: preset.minKB,
     maxKB: preset.maxKB,
+    format: 'jpeg',
     kb: packed.kb,
     dna: `SCAN-${preset.id.toUpperCase()}`
   };
@@ -456,11 +537,12 @@ async function runStudioMode(jobId, seed = activeStudioSeed) {
   orig.getContext('2d').drawImage(loadedImg, 0, 0, orig.width, orig.height);
   originalPreviewCanvas = orig;
 
-  latestCleanCanvas = null; // Studio mode renders full-res dynamically on HD download
+  latestCleanCanvas = null;
   latestExportMeta = {
     filename: `AuraFramePro-${currentProfile.scene.id}-${selectedDslrMode}-${currentProfile.dna}.jpg`,
     minKB: 0,
     maxKB: 0,
+    format: 'jpeg',
     dna: `${currentProfile.dna}-${selectedDslrMode.toUpperCase()}`
   };
 
@@ -481,12 +563,13 @@ async function runActiveMode(seed = activeStudioSeed) {
   const jobId = ++renderJobSeq;
   try {
     if (activeMode === 'passport') await runPassportMode(jobId);
+    else if (activeMode === 'product') await runProductMode(jobId);
     else if (activeMode === 'scanner') await runScannerMode(jobId);
     else await runStudioMode(jobId, seed);
   } catch (err) {
     console.error(err);
     setAiStatus('');
-    toast('Processing error — please try another photo.');
+    toast(err?.message || 'Processing error — please try another photo.');
   }
 }
 
@@ -500,6 +583,7 @@ function loadFile(file) {
   img.onload = () => {
     URL.revokeObjectURL(url);
     clearAiImageCache();
+    clearProductAiCache();
     loadedImg = img;
     imgStats = analyzeImage(img);
     activeStudioSeed = 0;
@@ -651,7 +735,8 @@ $('downloadBtn').addEventListener('click', async () => {
       exportCanvas = composeDslrStudioCanvas(hdGraded, maskCanvas, selectedDslrMode);
     }
 
-    const packed = await exportExactKBBlob(exportCanvas, {
+    const packed = await exportCanvasBlob(exportCanvas, {
+      format: latestExportMeta.format || 'jpeg',
       minKB: latestExportMeta.minKB || 0,
       maxKB: latestExportMeta.maxKB || 0,
       quality: 0.96

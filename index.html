@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#0b0f19" />
-  <title>AuraFrame Pro — Private Passport, Exam, Doc Scanner &amp; DSLR Studio</title>
+  <title>AuraFrame Pro — Private Passport, Product Studio, Doc Scanner &amp; DSLR AI</title>
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="icon" href="./icon.svg" type="image/svg+xml" />
   <link rel="stylesheet" href="./styles.css" />
@@ -26,17 +26,21 @@
   <main>
     <section class="card hero">
       <div>
-        <h1>Instant Passport, Exam &amp; Studio Photo Rescue</h1>
-        <p>Fix messy backgrounds, exact KB limits, shadowed IDs, and flat portraits in 1 tap — right inside your browser. Zero cloud uploads. Test free, pay ₹1/photo only when you download clean HD.</p>
+        <h1>All-in-One Browser AI Photo Studio</h1>
+        <p>Official Passport &amp; Exam photos, Amazon/Meesho product cutouts, shadow-free ID scans, and DSLR studio portraits — 100% private in your browser with zero cloud uploads. Test free, pay ₹1/photo only for clean HD export.</p>
       </div>
       <button id="installBtn" class="btn" style="display:none" type="button">Install App</button>
     </section>
 
     <section class="card">
-      <div class="mode-tabs" role="tablist">
+      <div class="mode-tabs mode-tabs-4" role="tablist">
         <button class="mode-tab active" data-mode="passport" type="button">
           <span class="mode-title">Passport &amp; Exam</span>
           <span class="mode-sub">White BG • Exact KB • 8-Sheet</span>
+        </button>
+        <button class="mode-tab" data-mode="product" type="button">
+          <span class="mode-title">Product Studio</span>
+          <span class="mode-sub">Amazon/Meesho • Marble • PNG</span>
         </button>
         <button class="mode-tab" data-mode="scanner" type="button">
           <span class="mode-title">Doc &amp; ID Scanner</span>
@@ -57,7 +61,7 @@
       <div id="aiStatusBar" class="ai-status" style="display:none"></div>
 
       <div id="stageWrap" class="stage-wrap" style="margin-top:14px">
-        <!-- Mode-specific 1-tap automatic preset bars -->
+        <!-- Mode 1: Passport & Exam -->
         <div id="passportBar" class="mode-panel">
           <div class="panel-label">1. Choose Official Portal Preset</div>
           <div id="passportPresetGrid" class="preset-grid"></div>
@@ -70,17 +74,25 @@
           </div>
         </div>
 
+        <!-- Mode 2: Universal Product Studio -->
+        <div id="productBar" class="mode-panel" style="display:none">
+          <div class="panel-label">Choose Marketplace Stage or Cutout</div>
+          <div id="productPresetGrid" class="preset-grid"></div>
+        </div>
+
+        <!-- Mode 3: Flatbed Doc Scanner -->
         <div id="scannerBar" class="mode-panel" style="display:none">
           <div class="panel-label">Choose Clean Scan &amp; Size Target</div>
           <div id="docPresetGrid" class="preset-grid"></div>
         </div>
 
+        <!-- Mode 4: DSLR & Studio Glow -->
         <div id="studioBar" class="mode-panel" style="display:none">
           <div class="panel-label">AI Lens &amp; Studio Backdrop</div>
           <div id="dslrModeGrid" class="preset-grid"></div>
         </div>
 
-        <!-- Compliance Green Proof Badges (Passport & Scanner modes) -->
+        <!-- Compliance Green Proof Badges -->
         <div id="complianceRow" class="compliance-row" style="display:none"></div>
 
         <!-- Split / Live Canvas Preview -->
@@ -109,13 +121,13 @@
     </section>
 
     <section id="packsSection" class="card">
-      <h2 style="margin:0 0 6px; font-size:18px">Skip the ₹200 Photo Studio — Pay ₹1 Per Clean Export</h2>
-      <div class="sub" style="margin-bottom:14px">One wallet works across Passport/Exam Photos, 8-Photo Print Sheets, Signatures, Document Scans &amp; DSLR Studio Portraits. Credits never expire.</div>
-      <div class="packs" style="max-width:410px">
+      <h2 style="margin:0 0 6px; font-size:18px">Skip ₹200 Studios &amp; ₹1,200/mo Seller Apps — Pay ₹1 Per Export</h2>
+      <div class="sub" style="margin-bottom:14px">One wallet works across Passport/Exam Photos, 8-Photo Sheets, Signatures, Amazon/Meesho Product Cutouts, Document Scans &amp; DSLR Portraits. Credits never expire.</div>
+      <div class="packs" style="max-width:420px">
         <div class="pack featured">
-          <div class="sub" style="color:var(--accent)">ALL-IN-ONE CREDIT PACK • IDEAL FOR FAMILIES &amp; CYBER CAFÉS</div>
+          <div class="sub" style="color:var(--accent)">ALL-IN-ONE PACK • FAMILIES, SELLERS &amp; CYBER CAFÉS</div>
           <div class="price">₹99 <span class="sub" style="font-weight:500">+ GST / local taxes</span></div>
-          <div><strong>100 Credits</strong> • ₹0.99 / HD export (Local studio: ₹150–₹250 for 1 set)</div>
+          <div><strong>100 Credits</strong> • ₹0.99 / HD export (zero monthly subscription)</div>
           <div class="sub">Powered by Dodo Payments. National GST or international VAT/FX calculated automatically at checkout.</div>
           <button class="btn btn-primary pack-buy" data-pack="pack_100" type="button">Buy 100 Credits</button>
         </div>
