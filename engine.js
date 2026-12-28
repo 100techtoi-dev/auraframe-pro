@@ -1,4 +1,4 @@
-// AuraFrame Pro v3 — GPU WebGL2 Scene-Aware Human Psychology Engine (100% Client-Side)
+// AuraFrame Pro v4 — GPU WebGL2 + On-Device Face & Subject Awareness Engine (100% Client-Side)
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 
 function mulberry32(seed) {
@@ -43,10 +43,272 @@ function hslToRgb(h, s, l) {
 }
 
 function isSkinPixel(r255, g255, b255) {
-  if (r255 <= 60 || r255 <= g255 || g255 <= b255) return false;
+  if (r255 <= 55 || r255 <= g255 || g255 <= b255) return false;
   const cb = 128 - 0.168736 * r255 - 0.331264 * g255 + 0.5 * b255;
   const cr = 128 + 0.5 * r255 - 0.418688 * g255 - 0.081312 * b255;
   return cb >= 77 && cb <= 127 && cr >= 133 && cr <= 173;
+}
+
+// ==========================================
+// ON-DEVICE LOCAL FACE + SALIENCY VISION DETECTOR
+// ==========================================
+function detectLocalVision(skinGrid, lumaGrid, satGrid, w, h) {
+  const scale = Math.min(1, 52 / Math.max(w, h));
+  const gw = Math.max(16, Math.round(w * scale));
+  const gh = Math.max(16, Math.round(h * scale));
+  const cells = gw * gh;
+
+  const skinCnt = new Float32Array(cells);
+  const pixCnt = new Float32Array(cells);
+  const lumSum = new Float32Array(cells);
+  const satSum = new Float32Array(cells);
+  const edgeSum = new Float32Array(cells);
+
+  for (let y = 0; y < h; y++) {
+    const gy = Math.min(gh - 1, Math.floor((y / h) * gh));
+    const row = y * w;
+    for (let x = 0; x < w; x++) {
+      const gx = Math.min(gw - 1, Math.floor((x / w) * gw));
+      const p = row + x;
+      const c = gy * gw + gx;
+      pixCnt[c]++;
+      skinCnt[c] += skinGrid[p];
+      lumSum[c] += lumaGrid[p];
+      satSum[c] += satGrid[p];
+      if (x > 0 && x < w - 1 && y > 0 && y < h - 1) {
+        edgeSum[c] += Math.abs(lumaGrid[p + 1] - lumaGrid[p - 1]) +
+                      Math.abs(lumaGrid[p + w] - lumaGrid[p - w]);
+      }
+    }
+  }
+
+  // 1. Visual Saliency Subject Centroid (for non-portrait photos: food, products, pets, street)
+  let salWeightSum = 0, salX = 0, salY = 0, salPeak = 0;
+  for (let gy = 1; gy < gh - 1; gy++) {
+    const ny = (gy + 0.5) / gh;
+    for (let gx = 1; gx < gw - 1; gx++) {
+      const nx = (gx + 0.5) / gw;
+      const c = gy * gw + gx;
+      const n = Math.max(1, pixCnt[c]);
+      const e = edgeSum[c] / n;
+      const s = satSum[c] / n;
+      const dCenter = Math.hypot(nx - 0.5, ny - 0.5);
+      const centerPrior = Math.exp(-dCenter * dCenter * 2.4);
+      const sal = (e * 1.65 + s * 0.55) * (0.35 + 0.65 * centerPrior);
+      if (sal > salPeak) salPeak = sal;
+      const wSal = sal * sal;
+      salWeightSum += wSal;
+      salX += nx * wSal;
+      salY += ny * wSal;
+    }
+  }
+  const subX = salWeightSum > 0.0001 ? clamp(salX / salWeightSum, 0.2, 0.8) : 0.5;
+  const subY = salWeightSum > 0.0001 ? clamp(salY / salWeightSum, 0.2, 0.8) : 0.5;
+  const subConfidence = clamp(salPeak * 1.4, 0, 1);
+
+  // 2. Connected-Component Skin Cluster Face Finder
+  const visited = new Uint8Array(cells);
+  const candidates = [];
+
+  for (let gy = 0; gy < gh; gy++) {
+    for (let gx = 0; gx < gw; gx++) {
+      const start = gy * gw + gx;
+      if (visited[start]) continue;
+      if (skinCnt[start] / Math.max(1, pixCnt[start]) < 0.42) continue;
+
+      const queue = [start];
+      visited[start] = 1;
+      let head = 0;
+      let minX = gx, maxX = gx, minY = gy, maxY = gy;
+      let area = 0, lumTotal = 0;
+
+      while (head < queue.length) {
+        const cur = queue[head++];
+        const cx = cur % gw;
+        const cy = (cur / gw) | 0;
+        area++;
+        lumTotal += lumSum[cur] / Math.max(1, pixCnt[cur]);
+        if (cx < minX) minX = cx;
+        if (cx > maxX) maxX = cx;
+        if (cy < minY) minY = cy;
+        if (cy > maxY) maxY = cy;
+
+        const neighbors = [
+          cx > 0 ? cur - 1 : -1,
+          cx < gw - 1 ? cur + 1 : -1,
+          cy > 0 ? cur - gw : -1,
+          cy < gh - 1 ? cur + gw : -1
+        ];
+        for (let k = 0; k < 4; k++) {
+          const nb = neighbors[k];
+          if (nb >= 0 && !visited[nb] && (skinCnt[nb] / Math.max(1, pixCnt[nb])) >= 0.36) {
+            visited[nb] = 1;
+            queue.push(nb);
+          }
+        }
+      }
+
+      const bw = maxX - minX + 1;
+      const bh = maxY - minY + 1;
+      const boxArea = bw * bh;
+      const areaFrac = area / cells;
+      const fillRatio = area / Math.max(1, boxArea);
+      const normW = bw / gw;
+      const normH = bh / gh;
+      const realAspect = (normW * w) / Math.max(1, normH * h);
+
+      // Reject tiny specks, giant beige walls, or extreme thin strips
+      if (areaFrac < 0.011 || areaFrac > 0.52) continue;
+      if (fillRatio < 0.34) continue;
+      if (realAspect < 0.48 || realAspect > 1.75) continue;
+
+      // Clamp very tall skin blobs (face + neck + chest) to head portion
+      const headRatioH = realAspect < 0.65 ? normH * 0.68 : normH;
+      const topY = minY / gh;
+      const leftX = minX / gw;
+
+      // Measure eye-band luminance dip vs cheek luminance inside full-res lumaGrid
+      const px0 = Math.max(0, Math.floor(leftX * w));
+      const px1 = Math.min(w - 1, Math.ceil((leftX + normW) * w));
+      const pyEye0 = Math.max(0, Math.floor((topY + headRatioH * 0.24) * h));
+      const pyEye1 = Math.min(h - 1, Math.ceil((topY + headRatioH * 0.48) * h));
+      const pyCheek0 = Math.max(0, Math.floor((topY + headRatioH * 0.50) * h));
+      const pyCheek1 = Math.min(h - 1, Math.ceil((topY + headRatioH * 0.74) * h));
+
+      let eyeBandL = 0, eyeBandN = 0, eyeDarkPx = 0;
+      for (let py = pyEye0; py <= pyEye1; py++) {
+        for (let px = px0; px <= px1; px++) {
+          const lv = lumaGrid[py * w + px];
+          eyeBandL += lv;
+          eyeBandN++;
+          if (lv < (lumTotal / area) * 0.72) eyeDarkPx++;
+        }
+      }
+      let cheekL = 0, cheekN = 0;
+      for (let py = pyCheek0; py <= pyCheek1; py++) {
+        for (let px = px0; px <= px1; px++) {
+          cheekL += lumaGrid[py * w + px];
+          cheekN++;
+        }
+      }
+      const avgEyeL = eyeBandL / Math.max(1, eyeBandN);
+      const avgCheekL = cheekL / Math.max(1, cheekN);
+      const eyeDarkFrac = eyeDarkPx / Math.max(1, eyeBandN);
+      const hasEyeStructure = (avgCheekL - avgEyeL) > 0.015 || eyeDarkFrac > 0.05;
+
+      const cxNorm = leftX + normW * 0.5;
+      const cyNorm = topY + headRatioH * 0.5;
+      const rxNorm = clamp(normW * 0.52, 0.05, 0.38);
+      const ryNorm = clamp(headRatioH * 0.54, 0.06, 0.42);
+
+      // Score likelihood of being a real human face
+      const aspectIdeal = 1 - Math.min(1, Math.abs(realAspect - 0.82) / 0.9);
+      const upperBonus = cyNorm < 0.72 ? 1.18 : 0.85;
+      const eyeBonus = hasEyeStructure ? 1.35 : 0.72;
+      const score = Math.sqrt(areaFrac) * (0.55 + 0.45 * aspectIdeal) * fillRatio * upperBonus * eyeBonus;
+
+      if (score >= 0.085) {
+        candidates.push({
+          cx: cxNorm,
+          cy: cyNorm,
+          rx: rxNorm,
+          ry: ryNorm,
+          eyeLx: clamp(cxNorm - rxNorm * 0.36, 0.02, 0.98),
+          eyeLy: clamp(cyNorm - ryNorm * 0.14, 0.02, 0.98),
+          eyeRx: clamp(cxNorm + rxNorm * 0.36, 0.02, 0.98),
+          eyeRy: clamp(cyNorm - ryNorm * 0.14, 0.02, 0.98),
+          luma: lumTotal / Math.max(1, area),
+          score
+        });
+      }
+    }
+  }
+
+  candidates.sort((a, b) => b.score - a.score);
+  const faces = candidates.slice(0, 2);
+
+  // If faces exist, lock primary subject centroid onto the primary face(s)
+  let subject;
+  if (faces.length === 1) {
+    subject = {
+      x: faces[0].cx,
+      y: faces[0].cy,
+      rx: clamp(faces[0].rx * 2.1, 0.22, 0.55),
+      ry: clamp(faces[0].ry * 2.4, 0.25, 0.62),
+      confidence: 0.95
+    };
+  } else if (faces.length >= 2) {
+    const mx = (faces[0].cx + faces[1].cx) * 0.5;
+    const my = (faces[0].cy + faces[1].cy) * 0.5;
+    const spanX = Math.abs(faces[0].cx - faces[1].cx) * 0.65 + Math.max(faces[0].rx, faces[1].rx) * 1.8;
+    const spanY = Math.abs(faces[0].cy - faces[1].cy) * 0.65 + Math.max(faces[0].ry, faces[1].ry) * 2.1;
+    subject = {
+      x: mx,
+      y: my,
+      rx: clamp(spanX, 0.28, 0.65),
+      ry: clamp(spanY, 0.28, 0.65),
+      confidence: 0.95
+    };
+  } else {
+    subject = { x: subX, y: subY, rx: 0.36, ry: 0.36, confidence: subConfidence };
+  }
+
+  return { method: 'On-Device Vision', faces, subject };
+}
+
+// Optional Hardware Chrome FaceDetector Refinement (zero network, instant on Android Chrome)
+export async function refineVisionWithNativeDetector(img, stats, onRefined) {
+  if (typeof window === 'undefined' || !('FaceDetector' in window) || !img || !stats) return false;
+  try {
+    const detector = new window.FaceDetector({ fastMode: true, maxDetectedFaces: 2 });
+    const detected = await detector.detect(img);
+    if (!detected || detected.length === 0) return false;
+
+    const iw = img.naturalWidth || 1;
+    const ih = img.naturalHeight || 1;
+    const faces = detected.slice(0, 2).map((f) => {
+      const b = f.boundingBox;
+      const cx = clamp((b.x + b.width * 0.5) / iw, 0.05, 0.95);
+      const cy = clamp((b.y + b.height * 0.5) / ih, 0.05, 0.95);
+      const rx = clamp((b.width * 0.52) / iw, 0.04, 0.42);
+      const ry = clamp((b.height * 0.56) / ih, 0.05, 0.46);
+
+      let eyeLx = clamp(cx - rx * 0.36, 0.02, 0.98);
+      let eyeLy = clamp(cy - ry * 0.14, 0.02, 0.98);
+      let eyeRx = clamp(cx + rx * 0.36, 0.02, 0.98);
+      let eyeRy = clamp(cy - ry * 0.14, 0.02, 0.98);
+
+      const eyes = (f.landmarks || [])
+        .filter((lm) => lm.type === 'eye' && lm.locations && lm.locations.length > 0)
+        .map((lm) => ({
+          x: clamp(lm.locations[0].x / iw, 0.02, 0.98),
+          y: clamp(lm.locations[0].y / ih, 0.02, 0.98)
+        }))
+        .sort((a, b2) => a.x - b2.x);
+
+      if (eyes.length >= 2) {
+        eyeLx = eyes[0].x; eyeLy = eyes[0].y;
+        eyeRx = eyes[1].x; eyeRy = eyes[1].y;
+      }
+      return { cx, cy, rx, ry, eyeLx, eyeLy, eyeRx, eyeRy, luma: stats.avgCenterL || stats.p50, score: 1.0 };
+    });
+
+    const subject = faces.length === 1
+      ? { x: faces[0].cx, y: faces[0].cy, rx: clamp(faces[0].rx * 2.1, 0.22, 0.55), ry: clamp(faces[0].ry * 2.4, 0.25, 0.62), confidence: 1.0 }
+      : {
+          x: (faces[0].cx + faces[1].cx) * 0.5,
+          y: (faces[0].cy + faces[1].cy) * 0.5,
+          rx: clamp(Math.abs(faces[0].cx - faces[1].cx) * 0.65 + Math.max(faces[0].rx, faces[1].rx) * 1.8, 0.28, 0.65),
+          ry: clamp(Math.abs(faces[0].cy - faces[1].cy) * 0.65 + Math.max(faces[0].ry, faces[1].ry) * 2.1, 0.28, 0.65),
+          confidence: 1.0
+        };
+
+    stats.vision = { method: 'Hardware Face ML', faces, subject };
+    if (typeof onRefined === 'function') onRefined(stats);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export function analyzeImage(img) {
@@ -64,6 +326,8 @@ export function analyzeImage(img) {
 
   const hist = new Uint32Array(256);
   const lumaGrid = new Float32Array(n);
+  const satGrid = new Float32Array(n);
+  const skinGrid = new Uint8Array(n);
 
   let sumR = 0, sumG = 0, sumB = 0;
   let sumL = 0, sumL2 = 0, satSum = 0;
@@ -99,9 +363,11 @@ export function analyzeImage(img) {
       if (inTop) topCount++;
 
       const [hue, sat, lit] = rgbToHsl(r, g, b);
+      satGrid[p] = sat;
       satSum += sat;
 
       if (isSkinPixel(r255, g255, b255)) {
+        skinGrid[p] = 1;
         skinTotal++;
         if (inCenter) skinCenter++;
       }
@@ -150,16 +416,22 @@ export function analyzeImage(img) {
   const stdL = Math.sqrt(Math.max(0, sumL2 / n - meanL * meanL));
   const avgCenterL = centerL / Math.max(1, centerCount);
   const avgOuterL = outerL / Math.max(1, outerCount);
+  const vision = detectLocalVision(skinGrid, lumaGrid, satGrid, w, h);
+
+  // Use actual detected face brightness vs background for backlit measurement when face is found
+  const faceLuma = vision.faces.length > 0 ? vision.faces[0].luma : avgCenterL;
+  const backlitDelta = Math.max(avgOuterL - avgCenterL, avgOuterL - faceLuma);
 
   return {
     meanL, stdL, p02, p15, p50, p85, p98,
     dynRange: p98 - p02,
     avgR: sumR / n, avgG: sumG / n, avgB: sumB / n,
+    avgCenterL, avgOuterL, faceLuma,
     shadowRatio: shadows / n,
     highlightRatio: highlights / n,
     skinRatio: skinTotal / n,
     centerSkinRatio: skinCenter / Math.max(1, centerCount),
-    backlitDelta: avgOuterL - avgCenterL,
+    backlitDelta,
     topSkyRatio: topSkyPx / Math.max(1, topCount),
     foliageRatio: foliagePx / n,
     skyBlueRatio: skyBluePx / n,
@@ -167,24 +439,26 @@ export function analyzeImage(img) {
     sunsetRatio: sunsetWarmPx / n,
     neonRatio: neonPx / n,
     avgSat: satSum / n,
-    edgeEnergy: edgeSum / Math.max(1, edgeN)
+    edgeEnergy: edgeSum / Math.max(1, edgeN),
+    vision
   };
 }
 
 function classifyScene(s) {
-  const hasPortraitSkin = s.centerSkinRatio > 0.11 || (s.skinRatio > 0.13 && s.centerSkinRatio > 0.07);
+  const faceCount = s.vision?.faces?.length || 0;
+  const hasPortraitSkin = faceCount > 0 || s.centerSkinRatio > 0.11 || (s.skinRatio > 0.13 && s.centerSkinRatio > 0.07);
   const isNight = (s.p50 < 0.27 && s.shadowRatio > 0.36) || (s.meanL < 0.25 && s.p85 < 0.56);
-  const isBacklit = s.backlitDelta > 0.12 && s.p50 < 0.56 && (s.highlightRatio > 0.08 || s.p98 > 0.88);
+  const isBacklit = s.backlitDelta > 0.11 && s.p50 < 0.58 && (s.highlightRatio > 0.07 || s.p98 > 0.88);
   const isSunset = s.sunsetRatio > 0.18 && (s.avgR - s.avgB) > 18 && !hasPortraitSkin;
   const isLandscape = (s.topSkyRatio > 0.28 || s.foliageRatio > 0.14 || s.skyBlueRatio > 0.12) && !hasPortraitSkin;
   const isFoodOrProduct = s.warmRichRatio > 0.16 && s.topSkyRatio < 0.15 && !hasPortraitSkin && s.meanL > 0.30;
   const isHazyFlat = s.dynRange < 0.58 || (s.p02 > 0.14 && s.stdL < 0.16);
 
   if (hasPortraitSkin && isBacklit) {
-    return { id: 'backlit_portrait', label: 'Backlit Portrait', strategy: 'Center Subject Relight + Highlight Save + Skin Glow' };
+    return { id: 'backlit_portrait', label: faceCount >= 2 ? 'Backlit Group Portrait' : 'Backlit Portrait', strategy: 'Face-Locked Studio Fill + Eye Clarity + Highlight Save' };
   }
   if (hasPortraitSkin) {
-    return { id: 'portrait', label: 'Portrait / Selfie', strategy: 'Skin Luminance Glow + Pore-Safe Clarity + Soft Film Roll-Off' };
+    return { id: 'portrait', label: faceCount >= 2 ? 'Couple / Group Portrait' : 'Portrait / Selfie', strategy: 'Face-Locked Skin Silk + Eye Catchlight + Studio Depth' };
   }
   if (isNight) {
     return { id: 'night', label: s.neonRatio > 0.03 ? 'Night & Neon' : 'Low-Light / Night', strategy: 'Deep Clean Blacks + Specular Pop + Anti-Grain Control' };
@@ -193,18 +467,18 @@ function classifyScene(s) {
     return { id: 'sunset', label: 'Golden Hour / Sunset', strategy: 'Preserve Natural Warmth + Amber/Magenta Depth + Rich Contrast' };
   }
   if (isBacklit) {
-    return { id: 'backlit_scene', label: 'High-Contrast Backlit', strategy: 'Center Subject Lift + Sky Highlight Recovery' };
+    return { id: 'backlit_scene', label: 'High-Contrast Backlit', strategy: 'Subject-Locked Lift + Sky Highlight Recovery' };
   }
   if (isLandscape) {
     return { id: 'landscape', label: 'Landscape / Outdoor', strategy: 'Dehaze Stretch + Deep Sky Blues + Lush Emerald Greens' };
   }
   if (isFoodOrProduct) {
-    return { id: 'food_product', label: 'Food / Product Shot', strategy: 'Appetite Warmth + Clean Whites + Crisp Texture Clarity' };
+    return { id: 'food_product', label: 'Food / Product Shot', strategy: 'Subject Focus Pop + Appetite Warmth + Crisp Texture' };
   }
   if (isHazyFlat) {
     return { id: 'hazy_flat', label: 'Hazy / Flat Photo', strategy: 'Full Black/White Anchor Dehaze + Midtone Punch + Color Revival' };
   }
-  return { id: 'editorial', label: 'Editorial / Everyday', strategy: 'Adaptive Histogram Balance + Natural Micro-Contrast + Color Harmony' };
+  return { id: 'editorial', label: 'Editorial / Everyday', strategy: 'Subject-Aware Balance + Natural Micro-Contrast + Color Harmony' };
 }
 
 const MOOD_VARIATIONS = [
@@ -217,6 +491,9 @@ const MOOD_VARIATIONS = [
 
 export function generatePsychologyProfile(stats, seed = 0) {
   const scene = classifyScene(stats);
+  const vision = stats.vision || { method: 'Default', faces: [], subject: { x: 0.5, y: 0.5, rx: 0.36, ry: 0.36, confidence: 0 } };
+  const faceCount = vision.faces.length;
+
   const isAuto = seed === 0;
   const rnd = mulberry32(seed || 0x9e3779b9);
   const jitter = (amp) => (isAuto ? 0 : (rnd() * 2 - 1) * amp);
@@ -233,6 +510,11 @@ export function generatePsychologyProfile(stats, seed = 0) {
   let shadowLift = clamp(0.06 + stats.shadowRatio * 0.26, 0, 0.28);
   let highlightRoll = clamp(0.08 + stats.highlightRatio * 0.36, 0.02, 0.32);
   let centerRelight = 0.0;
+  let faceRelight = 0.0;
+  let skinSmooth = 0.0;
+  let eyePop = 0.0;
+  let bgDepth = 0.04;
+  let bgSoften = 0.0;
   let vibrance = clamp(0.20 + (0.34 - stats.avgSat) * 0.35, 0.04, 0.38);
   let warmHighlights = 0.035;
   let coolShadows = 0.02;
@@ -254,16 +536,21 @@ export function generatePsychologyProfile(stats, seed = 0) {
       blackStretch = clamp(stats.p02 * 0.35, 0, 0.08);
       whiteStretch = 0.0;
       exposure = clamp((0.50 - stats.p50) * 0.45, -0.10, 0.22);
-      centerRelight = clamp(0.24 + stats.backlitDelta * 0.65, 0.18, 0.46);
-      shadowLift = clamp(0.24 + stats.shadowRatio * 0.25, 0.18, 0.40);
+      centerRelight = clamp(0.18 + stats.backlitDelta * 0.45, 0.14, 0.36);
+      faceRelight = clamp(0.28 + stats.backlitDelta * 0.75, 0.24, 0.54);
+      skinSmooth = faceCount > 0 ? 0.30 : 0.12;
+      eyePop = faceCount > 0 ? 0.42 : 0.0;
+      bgDepth = 0.08;
+      bgSoften = faceCount > 0 ? 0.15 : 0.0;
+      shadowLift = clamp(0.22 + stats.shadowRatio * 0.25, 0.16, 0.38);
       highlightRoll = clamp(0.22 + stats.highlightRatio * 0.35, 0.18, 0.42);
       contrast = 0.12;
       vibrance = 0.18;
       warmHighlights = 0.045;
       coolShadows = 0.008;
       clarity = 0.14;
-      skinClarityMask = 0.18;
-      vignette = 0.08;
+      skinClarityMask = 0.16;
+      vignette = 0.09;
       hsl.skinL = 0.055;
       hsl.skinS = -0.04;
       hsl.blueL = -0.05;
@@ -275,15 +562,20 @@ export function generatePsychologyProfile(stats, seed = 0) {
       blackStretch = clamp(stats.p02 * 0.40, 0, 0.08);
       whiteStretch = clamp((1 - stats.p98) * 0.35, 0, 0.10);
       exposure = clamp((0.53 - stats.p50) * 0.55, -0.18, 0.28);
-      centerRelight = stats.backlitDelta > 0.05 ? 0.14 : 0.06;
-      shadowLift = clamp(0.12 + stats.shadowRatio * 0.22, 0.06, 0.26);
+      centerRelight = stats.backlitDelta > 0.05 ? 0.12 : 0.05;
+      faceRelight = faceCount > 0 ? clamp(0.14 + Math.max(0, 0.54 - stats.faceLuma) * 0.45, 0.10, 0.34) : 0.0;
+      skinSmooth = faceCount > 0 ? 0.34 : 0.14;
+      eyePop = faceCount > 0 ? 0.45 : 0.0;
+      bgDepth = 0.10;
+      bgSoften = faceCount > 0 ? 0.18 : 0.0;
+      shadowLift = clamp(0.11 + stats.shadowRatio * 0.20, 0.06, 0.24);
       highlightRoll = clamp(0.14 + stats.highlightRatio * 0.28, 0.08, 0.28);
       contrast = clamp(0.11 + (0.21 - stats.stdL) * 0.45, 0.05, 0.22);
       vibrance = 0.16;
       warmHighlights = 0.04;
       coolShadows = 0.01;
       clarity = 0.16;
-      skinClarityMask = 0.15;
+      skinClarityMask = 0.14;
       vignette = 0.12;
       hsl.skinL = 0.045;
       hsl.skinS = -0.03;
@@ -303,7 +595,8 @@ export function generatePsychologyProfile(stats, seed = 0) {
       coolShadows = 0.055;
       clarity = 0.06;
       skinClarityMask = 0.4;
-      vignette = 0.14;
+      vignette = 0.13;
+      bgDepth = 0.03;
       hsl.neonS = 0.22;
       hsl.warmS = 0.14;
       hsl.blueS = 0.16;
@@ -321,7 +614,8 @@ export function generatePsychologyProfile(stats, seed = 0) {
       warmHighlights = 0.085;
       coolShadows = 0.025;
       clarity = 0.22;
-      vignette = 0.15;
+      vignette = 0.14;
+      bgDepth = 0.02;
       hsl.warmS = 0.20;
       hsl.warmL = -0.02;
       hsl.blueL = -0.05;
@@ -341,6 +635,7 @@ export function generatePsychologyProfile(stats, seed = 0) {
       coolShadows = 0.015;
       clarity = 0.24;
       vignette = 0.06;
+      bgDepth = 0.05;
       hsl.blueL = -0.06;
       hsl.blueS = 0.14;
       break;
@@ -357,7 +652,8 @@ export function generatePsychologyProfile(stats, seed = 0) {
       warmHighlights = 0.04;
       coolShadows = 0.018;
       clarity = 0.30;
-      vignette = 0.11;
+      vignette = 0.10;
+      bgDepth = 0.0;
       hsl.blueS = 0.20;
       hsl.blueL = -0.075;
       hsl.greenH = 8;
@@ -377,7 +673,9 @@ export function generatePsychologyProfile(stats, seed = 0) {
       warmHighlights = 0.05;
       coolShadows = 0.0;
       clarity = 0.32;
-      vignette = 0.07;
+      vignette = 0.08;
+      bgDepth = 0.11;
+      bgSoften = 0.12;
       hsl.warmS = 0.22;
       hsl.warmL = 0.02;
       hsl.greenS = 0.14;
@@ -396,6 +694,7 @@ export function generatePsychologyProfile(stats, seed = 0) {
       coolShadows = 0.02;
       clarity = 0.34;
       vignette = 0.10;
+      bgDepth = 0.03;
       hsl.blueS = 0.14;
       hsl.greenS = 0.12;
       hsl.warmS = 0.12;
@@ -404,6 +703,7 @@ export function generatePsychologyProfile(stats, seed = 0) {
     default:
       wbStrength = 0.30;
       clarity = stats.edgeEnergy < 0.05 ? 0.28 : 0.20;
+      bgDepth = vision.subject.confidence > 0.4 ? 0.07 : 0.03;
       break;
   }
 
@@ -421,32 +721,40 @@ export function generatePsychologyProfile(stats, seed = 0) {
   const wbB = clamp(1 + ((gray / Math.max(20, stats.avgB)) - 1) * wbStrength + jitter(0.025), 0.88, 1.14);
 
   const dnaRaw = [
-    scene.id.slice(0, 3), moodIdx,
+    scene.id.slice(0, 3), moodIdx, faceCount,
     wbR, wbB, blackStretch, whiteStretch, exposure, contrast,
-    shadowLift, highlightRoll, centerRelight, vibrance, warmHighlights, coolShadows, clarity
+    shadowLift, highlightRoll, faceRelight || centerRelight, vibrance, clarity
   ].map((x) => (typeof x === 'string' ? x : Math.round((x + 2) * 10000).toString(36))).join('-');
 
   const cues = [
     `Scene: ${scene.label}`,
     mood.name
   ];
-  if (centerRelight > 0.10) cues.push('Center Subject Relight');
+  if (faceCount > 0) {
+    cues.push(`${vision.method}: ${faceCount} ${faceCount === 1 ? 'Face' : 'Faces'}`);
+    cues.push('Eye Clarity & Skin Silk');
+  } else if (vision.subject.confidence > 0.35 && bgDepth >= 0.06) {
+    cues.push('Subject Saliency Lock');
+  }
+  if (faceRelight > 0.10) cues.push('Face-Locked Studio Fill');
+  else if (centerRelight > 0.10) cues.push('Subject Relight');
+  if (bgSoften > 0.08) cues.push('Studio Depth Separation');
   if (blackStretch > 0.04) cues.push('Auto Dehaze Stretch');
-  if (hsl.skinL > 0.01) cues.push('Skin Glow & Pore Shield');
   if (hsl.blueL < -0.02) cues.push('Deep Sky Blue Sculpt');
   if (hsl.greenS > 0.05) cues.push('Lush Foliage Boost');
   if (hsl.neonS > 0.05) cues.push('Night Neon & Clean Blacks');
-  if (hsl.warmS > 0.15 && scene.id === 'food_product') cues.push('Appetite Warmth');
-  if (clarity <= 0.08) cues.push('Anti-Grain Smoothness');
 
   return {
     seed,
     scene,
+    vision,
     moodName: mood.name,
     dna: dnaRaw.slice(0, 26).toUpperCase(),
     wbR, wbG, wbB,
     blackStretch, whiteStretch,
-    exposure, contrast, shadowLift, highlightRoll, centerRelight,
+    exposure, contrast, shadowLift, highlightRoll,
+    centerRelight, faceRelight,
+    skinSmooth, eyePop, bgDepth, bgSoften,
     vibrance, warmHighlights, coolShadows,
     clarity, skinClarityMask, vignette,
     hsl,
@@ -455,7 +763,7 @@ export function generatePsychologyProfile(stats, seed = 0) {
 }
 
 // ==========================================
-// WEBGL2 2-PASS GPU PIPELINE (SINGLETON)
+// WEBGL2 2-PASS GPU PIPELINE WITH FACE & SUBJECT AWARENESS
 // ==========================================
 const VERT_SRC = `#version 300 es
 in vec2 aPos;
@@ -479,17 +787,29 @@ uniform float uContrast;
 uniform float uShadowLift;
 uniform float uHighlightRoll;
 uniform float uCenterRelight;
+uniform float uFaceRelight;
+uniform float uBgDepth;
 uniform float uVibrance;
 uniform float uWarmHi;
 uniform float uCoolSh;
 uniform float uVignette;
 
-uniform vec2 uHslSkin;   // (skinL, skinS)
-uniform vec2 uHslWarm;   // (warmS, warmL)
-uniform vec3 uHslGreen;  // (greenH, greenS, greenL)
-uniform vec2 uHslBlue;   // (blueS, blueL)
+uniform float uFaceCount;
+uniform vec4 uFace0;    // (cx, cyGl, rx, ry)
+uniform vec4 uFace1;    // (cx, cyGl, rx, ry)
+uniform vec4 uSubject;  // (sx, syGl, rx, ry)
+
+uniform vec2 uHslSkin;
+uniform vec2 uHslWarm;
+uniform vec3 uHslGreen;
+uniform vec2 uHslBlue;
 uniform float uHslNeonS;
 uniform float uUseHsl;
+
+float ellipseMask(vec2 uv, vec4 box, float innerEdge, float outerEdge) {
+  vec2 d = (uv - box.xy) / max(box.zw, vec2(0.02));
+  return 1.0 - smoothstep(innerEdge, outerEdge, length(d));
+}
 
 vec3 rgbToHsl(vec3 c) {
   float mx = max(c.r, max(c.g, c.b));
@@ -525,19 +845,35 @@ vec3 hslToRgb(vec3 hsl) {
 
 void main() {
   vec4 src = texture(uTex, vUv);
-  vec2 delta = (vUv - 0.5) * 2.0;
-  float dist2 = dot(delta, delta);
+
+  // Compute on-device face & subject masks
+  float fMask = 0.0;
+  if (uFaceCount >= 0.5) {
+    fMask = max(fMask, ellipseMask(vUv, uFace0, 0.55, 1.45));
+  }
+  if (uFaceCount >= 1.5) {
+    fMask = max(fMask, ellipseMask(vUv, uFace1, 0.55, 1.45));
+  }
+  float subMask = max(fMask, ellipseMask(vUv, uSubject, 0.45, 1.45));
+  vec2 subDelta = (vUv - uSubject.xy) * 2.0;
+  float subDist2 = dot(subDelta, subDelta);
 
   // 1. Auto-levels dehaze stretch + White Balance + Exposure
   vec3 rgb = clamp((src.rgb - vec3(uBlackStretch)) * uInvSpan, 0.0, 1.15) * uWb * uExpMult;
 
-  // 2. Spatial center subject relight + shadow/highlight recovery
+  // 2. Face-locked studio fill light + subject relight + shadow/highlight recovery
   float lum = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
-  float shMask = pow(max(0.0001, clamp(1.0 - lum, 0.0, 1.0)), 2.1);
+  float shMask = pow(max(0.0001, clamp(1.0 - lum, 0.0, 1.0)), 2.0);
   float hiMask = pow(max(0.0001, clamp(lum, 0.0, 1.0)), 2.3);
-  float relightBoost = uCenterRelight > 0.01 ? (uCenterRelight * exp(-dist2 * 1.45) * shMask) : 0.0;
-  float toneGain = 1.0 + uShadowLift * shMask + relightBoost - uHighlightRoll * hiMask;
-  rgb *= toneGain;
+  float faceBoost = (uFaceCount >= 0.5 && uFaceRelight > 0.005)
+    ? (uFaceRelight * fMask * (0.35 + 0.65 * shMask))
+    : 0.0;
+  float subBoost = (uCenterRelight > 0.01)
+    ? (uCenterRelight * exp(-subDist2 * 1.35) * shMask)
+    : 0.0;
+  float bgPull = uBgDepth * (1.0 - subMask);
+  float toneGain = 1.0 + uShadowLift * shMask + max(faceBoost, subBoost) - uHighlightRoll * hiMask - bgPull;
+  rgb *= max(0.2, toneGain);
 
   // 3. Filmic S-curve contrast
   vec3 sc = clamp(rgb, 0.0, 1.0);
@@ -555,8 +891,9 @@ void main() {
       if ((abs(uHslSkin.x) > 0.0001 || abs(uHslSkin.y) > 0.0001) &&
           hue >= 6.0 && hue <= 44.0 && sat > 0.14 && sat < 0.68 && lit > 0.18 && lit < 0.85) {
         float wSkin = clamp(1.0 - abs(hue - 24.0) / 22.0, 0.0, 1.0);
-        lit = clamp(lit + uHslSkin.x * wSkin, 0.0, 1.0);
-        sat = clamp(sat + uHslSkin.y * wSkin, 0.0, 1.0);
+        float faceBoostSkin = (uFaceCount >= 0.5) ? (0.55 + 0.55 * fMask) : 1.0;
+        lit = clamp(lit + uHslSkin.x * wSkin * faceBoostSkin, 0.0, 1.0);
+        sat = clamp(sat + uHslSkin.y * wSkin * faceBoostSkin, 0.0, 1.0);
       }
       if ((abs(uHslWarm.x) > 0.0001 || abs(uHslWarm.y) > 0.0001) && (hue <= 52.0 || hue >= 338.0)) {
         sat = clamp(sat + uHslWarm.x * (1.0 - sat * 0.45), 0.0, 1.0);
@@ -581,12 +918,12 @@ void main() {
     }
   }
 
-  // 5. Skin-protected vibrance
+  // 5. Skin-protected vibrance (slightly calmer in background for depth pop)
   float mxC = max(rgb.r, max(rgb.g, rgb.b));
   float mnC = min(rgb.r, min(rgb.g, rgb.b));
   float satNow = mxC - mnC;
   float skinGuard = (rgb.r > rgb.g && rgb.g > rgb.b && (rgb.r - rgb.g) > 0.04) ? 0.35 : 1.0;
-  float vibFactor = uVibrance * (1.0 - satNow) * skinGuard;
+  float vibFactor = uVibrance * (1.0 - satNow) * skinGuard * (0.88 + 0.16 * subMask);
   float avg = (rgb.r + rgb.g + rgb.b) / 3.0;
   rgb += (rgb - vec3(avg)) * vibFactor;
 
@@ -598,8 +935,8 @@ void main() {
   rgb.g += uWarmHi * hiT * 0.16;
   rgb.b += uCoolSh * shT * 0.48 - uWarmHi * hiT * 0.24;
 
-  // 7. Focal eye-guide vignette
-  float vig = 1.0 - uVignette * clamp((dist2 - 0.38) * 0.65, 0.0, 1.0);
+  // 7. Subject-centered eye-guide vignette
+  float vig = 1.0 - uVignette * clamp((subDist2 - 0.36) * 0.60, 0.0, 1.0);
   outColor = vec4(clamp(rgb * vig, 0.0, 1.0), 1.0);
 }`;
 
@@ -612,6 +949,16 @@ uniform sampler2D uTex;
 uniform vec2 uTexel;
 uniform float uClarity;
 uniform float uSkinMask;
+uniform float uSkinSmooth;
+uniform float uEyePop;
+uniform float uBgSoften;
+
+uniform float uFaceCount;
+uniform vec4 uFace0;
+uniform vec4 uFace1;
+uniform vec4 uEye0;    // (eyeLx, eyeLyGl, eyeRx, eyeRyGl)
+uniform vec4 uEye1;
+uniform vec4 uSubject;
 
 float lumaOf(vec3 c) {
   return dot(c, vec3(0.2126, 0.7152, 0.0722));
@@ -619,33 +966,91 @@ float lumaOf(vec3 c) {
 
 bool isSkin(vec3 rgb) {
   vec3 c = clamp(rgb, 0.0, 1.0) * 255.0;
-  if (c.r <= 60.0 || c.r <= c.g || c.g <= c.b) return false;
+  if (c.r <= 55.0 || c.r <= c.g || c.g <= c.b) return false;
   float cb = 128.0 - 0.168736 * c.r - 0.331264 * c.g + 0.5 * c.b;
   float cr = 128.0 + 0.5 * c.r - 0.418688 * c.g - 0.081312 * c.b;
   return cb >= 77.0 && cb <= 127.0 && cr >= 133.0 && cr <= 173.0;
 }
 
+float ellipseMask(vec2 uv, vec4 box, float innerEdge, float outerEdge) {
+  vec2 d = (uv - box.xy) / max(box.zw, vec2(0.02));
+  return 1.0 - smoothstep(innerEdge, outerEdge, length(d));
+}
+
+float eyeBandMask(vec2 uv, vec4 eyes) {
+  float sep = clamp(distance(eyes.xy, eyes.zw), 0.03, 0.35);
+  float rad = sep * 0.36;
+  float dL = distance(uv, eyes.xy) / rad;
+  float dR = distance(uv, eyes.zw) / rad;
+  return max(exp(-dL * dL * 1.9), exp(-dR * dR * 1.9));
+}
+
 void main() {
-  vec3 center = texture(uTex, vUv).rgb;
-  if (uClarity <= 0.01) {
-    outColor = vec4(center, 1.0);
-    return;
+  vec3 c0 = texture(uTex, vUv).rgb;
+  float cL = lumaOf(c0);
+
+  vec3 sTL = texture(uTex, vUv + vec2(-uTexel.x,  uTexel.y)).rgb;
+  vec3 sTC = texture(uTex, vUv + vec2(      0.0,  uTexel.y)).rgb;
+  vec3 sTR = texture(uTex, vUv + vec2( uTexel.x,  uTexel.y)).rgb;
+  vec3 sML = texture(uTex, vUv + vec2(-uTexel.x,       0.0)).rgb;
+  vec3 sMR = texture(uTex, vUv + vec2( uTexel.x,       0.0)).rgb;
+  vec3 sBL = texture(uTex, vUv + vec2(-uTexel.x, -uTexel.y)).rgb;
+  vec3 sBC = texture(uTex, vUv + vec2(      0.0, -uTexel.y)).rgb;
+  vec3 sBR = texture(uTex, vUv + vec2( uTexel.x, -uTexel.y)).rgb;
+
+  // Face, Eye & Subject masks
+  float fMask = 0.0;
+  float eMask = 0.0;
+  if (uFaceCount >= 0.5) {
+    fMask = max(fMask, ellipseMask(vUv, uFace0, 0.45, 1.08));
+    eMask = max(eMask, eyeBandMask(vUv, uEye0));
+  }
+  if (uFaceCount >= 1.5) {
+    fMask = max(fMask, ellipseMask(vUv, uFace1, 0.45, 1.08));
+    eMask = max(eMask, eyeBandMask(vUv, uEye1));
+  }
+  float subMask = max(fMask, ellipseMask(vUv, uSubject, 0.50, 1.40));
+
+  vec3 outRgb = c0;
+  bool skinPx = isSkin(c0);
+
+  // 1. Edge-Preserving Bilateral Skin Silk inside detected face (protecting eyes & edges)
+  if (uSkinSmooth > 0.01 && fMask > 0.02 && skinPx && eMask < 0.35) {
+    float invSigma2 = 1.0 / (2.0 * 0.068 * 0.068);
+    vec3 acc = c0 * 2.0;
+    float wSum = 2.0;
+    vec3 nbs[8] = vec3[8](sTL, sTC, sTR, sML, sMR, sBL, sBC, sBR);
+    for (int k = 0; k < 8; k++) {
+      float dl = lumaOf(nbs[k]) - cL;
+      float w = exp(-(dl * dl) * invSigma2);
+      acc += nbs[k] * w;
+      wSum += w;
+    }
+    vec3 smoothRgb = acc / wSum;
+    float blendAmt = uSkinSmooth * fMask * (1.0 - eMask);
+    outRgb = mix(outRgb, smoothRgb, clamp(blendAmt, 0.0, 0.55));
   }
 
-  float cL = lumaOf(center);
-  float tl = lumaOf(texture(uTex, vUv + vec2(-uTexel.x,  uTexel.y)).rgb);
-  float tc = lumaOf(texture(uTex, vUv + vec2(      0.0,  uTexel.y)).rgb);
-  float tr = lumaOf(texture(uTex, vUv + vec2( uTexel.x,  uTexel.y)).rgb);
-  float ml = lumaOf(texture(uTex, vUv + vec2(-uTexel.x,       0.0)).rgb);
-  float mr = lumaOf(texture(uTex, vUv + vec2( uTexel.x,       0.0)).rgb);
-  float bl = lumaOf(texture(uTex, vUv + vec2(-uTexel.x, -uTexel.y)).rgb);
-  float bc = lumaOf(texture(uTex, vUv + vec2(      0.0, -uTexel.y)).rgb);
-  float br = lumaOf(texture(uTex, vUv + vec2( uTexel.x, -uTexel.y)).rgb);
+  // 2. Smart Clarity + Eye Clarity Pop + Subtle Background Optical Softening
+  vec3 blurRgb = (sTL + 2.0 * sTC + sTR + 2.0 * sML + 4.0 * c0 + 2.0 * sMR + sBL + 2.0 * sBC + sBR) / 16.0;
+  float blurL = lumaOf(blurRgb);
 
-  float blur = (tl + 2.0 * tc + tr + 2.0 * ml + 4.0 * cL + 2.0 * mr + bl + 2.0 * bc + br) / 16.0;
-  float mask = (uSkinMask < 0.95 && isSkin(center)) ? uSkinMask : 1.0;
-  float diff = (cL - blur) * (uClarity * 0.90) * mask;
-  outColor = vec4(clamp(center + vec3(diff), 0.0, 1.0), 1.0);
+  if (uBgSoften > 0.01 && subMask < 0.95) {
+    outRgb = mix(outRgb, blurRgb, uBgSoften * (1.0 - subMask));
+  }
+
+  float mask = (uSkinMask < 0.95 && skinPx) ? uSkinMask : 1.0;
+  float localClarity = uClarity * mask * (0.72 + 0.28 * subMask) + uEyePop * eMask;
+  float diff = (cL - blurL) * (localClarity * 0.92);
+  outRgb += vec3(diff);
+
+  // 3. Subtle specular catchlight sparkle inside detected eyes
+  if (uEyePop > 0.02 && eMask > 0.05) {
+    float catchlight = smoothstep(0.36, 0.86, cL) * eMask * uEyePop * 0.09;
+    outRgb += vec3(catchlight);
+  }
+
+  outColor = vec4(clamp(outRgb, 0.0, 1.0), 1.0);
 }`;
 
 let gpu = null;
@@ -730,15 +1135,17 @@ function getGpu() {
     const u1 = {};
     [
       'uTex', 'uWb', 'uBlackStretch', 'uInvSpan', 'uExpMult', 'uContrast',
-      'uShadowLift', 'uHighlightRoll', 'uCenterRelight', 'uVibrance',
-      'uWarmHi', 'uCoolSh', 'uVignette',
+      'uShadowLift', 'uHighlightRoll', 'uCenterRelight', 'uFaceRelight', 'uBgDepth',
+      'uVibrance', 'uWarmHi', 'uCoolSh', 'uVignette',
+      'uFaceCount', 'uFace0', 'uFace1', 'uSubject',
       'uHslSkin', 'uHslWarm', 'uHslGreen', 'uHslBlue', 'uHslNeonS', 'uUseHsl'
     ].forEach((n) => { u1[n] = gl.getUniformLocation(p1, n); });
 
     const u2 = {};
-    ['uTex', 'uTexel', 'uClarity', 'uSkinMask'].forEach((n) => {
-      u2[n] = gl.getUniformLocation(p2, n);
-    });
+    [
+      'uTex', 'uTexel', 'uClarity', 'uSkinMask', 'uSkinSmooth', 'uEyePop', 'uBgSoften',
+      'uFaceCount', 'uFace0', 'uFace1', 'uEye0', 'uEye1', 'uSubject'
+    ].forEach((n) => { u2[n] = gl.getUniformLocation(p2, n); });
 
     gpu = {
       canvas, gl, p1, p2, vao, texInput, texFbo, fbo, u1, u2,
@@ -755,6 +1162,22 @@ function getGpu() {
   }
 }
 
+function packVisionForGl(vision) {
+  const faces = vision?.faces || [];
+  const sub = vision?.subject || { x: 0.5, y: 0.5, rx: 0.36, ry: 0.36 };
+  const f0 = faces[0] || { cx: 0.5, cy: 0.5, rx: 0.15, ry: 0.2, eyeLx: 0.45, eyeLy: 0.45, eyeRx: 0.55, eyeRy: 0.45 };
+  const f1 = faces[1] || f0;
+  // Convert 2D top-down y -> WebGL bottom-up vUv.y (1.0 - y)
+  return {
+    faceCount: Math.min(2, faces.length),
+    face0: [f0.cx, 1 - f0.cy, f0.rx, f0.ry],
+    face1: [f1.cx, 1 - f1.cy, f1.rx, f1.ry],
+    eye0: [f0.eyeLx, 1 - f0.eyeLy, f0.eyeRx, 1 - f0.eyeRy],
+    eye1: [f1.eyeLx, 1 - f1.eyeLy, f1.eyeRx, 1 - f1.eyeRy],
+    subject: [sub.x, 1 - sub.y, sub.rx, sub.ry]
+  };
+}
+
 function renderViaWebGL2(img, profile, w, h) {
   const g = getGpu();
   if (!g) return null;
@@ -762,7 +1185,6 @@ function renderViaWebGL2(img, profile, w, h) {
 
   const { gl, canvas, p1, p2, vao, texInput, texFbo, fbo, u1, u2 } = g;
 
-  // Upload input image to GPU once per photo (unless larger than GPU max texture)
   if (g.lastImg !== img || img.naturalWidth > g.maxTex || img.naturalHeight > g.maxTex) {
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, texInput);
@@ -779,7 +1201,6 @@ function renderViaWebGL2(img, profile, w, h) {
     }
   }
 
-  // Resize intermediate FBO & output canvas when dimensions change
   if (g.fboW !== w || g.fboH !== h) {
     canvas.width = w;
     canvas.height = h;
@@ -791,11 +1212,13 @@ function renderViaWebGL2(img, profile, w, h) {
 
   const {
     wbR, wbG, wbB, blackStretch, whiteStretch,
-    exposure, contrast, shadowLift, highlightRoll, centerRelight,
+    exposure, contrast, shadowLift, highlightRoll,
+    centerRelight, faceRelight, skinSmooth, eyePop, bgDepth, bgSoften,
     vibrance, warmHighlights, coolShadows,
-    clarity, skinClarityMask, vignette, hsl
+    clarity, skinClarityMask, vignette, hsl, vision
   } = profile;
 
+  const vGl = packVisionForGl(vision);
   const expMult = Math.pow(2, exposure);
   const invSpan = 1 / Math.max(0.35, 1 - blackStretch - whiteStretch);
   const useHsl = (
@@ -807,7 +1230,7 @@ function renderViaWebGL2(img, profile, w, h) {
   gl.bindVertexArray(vao);
   gl.viewport(0, 0, w, h);
 
-  // PASS 1: Full tone & HSL sculpting -> FBO
+  // PASS 1: Face-Aware Relight + Tone + 6-Band HSL -> FBO
   gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
   gl.useProgram(p1);
   gl.activeTexture(gl.TEXTURE0);
@@ -821,10 +1244,16 @@ function renderViaWebGL2(img, profile, w, h) {
   gl.uniform1f(u1.uShadowLift, shadowLift);
   gl.uniform1f(u1.uHighlightRoll, highlightRoll);
   gl.uniform1f(u1.uCenterRelight, centerRelight);
+  gl.uniform1f(u1.uFaceRelight, faceRelight);
+  gl.uniform1f(u1.uBgDepth, bgDepth);
   gl.uniform1f(u1.uVibrance, vibrance);
   gl.uniform1f(u1.uWarmHi, warmHighlights);
   gl.uniform1f(u1.uCoolSh, coolShadows);
   gl.uniform1f(u1.uVignette, vignette);
+  gl.uniform1f(u1.uFaceCount, vGl.faceCount);
+  gl.uniform4fv(u1.uFace0, vGl.face0);
+  gl.uniform4fv(u1.uFace1, vGl.face1);
+  gl.uniform4fv(u1.uSubject, vGl.subject);
   gl.uniform2f(u1.uHslSkin, hsl.skinL, hsl.skinS);
   gl.uniform2f(u1.uHslWarm, hsl.warmS, hsl.warmL);
   gl.uniform3f(u1.uHslGreen, hsl.greenH, hsl.greenS, hsl.greenL);
@@ -833,7 +1262,7 @@ function renderViaWebGL2(img, profile, w, h) {
   gl.uniform1f(u1.uUseHsl, useHsl);
   gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 
-  // PASS 2: Skin-masked smart clarity -> Output WebGL canvas
+  // PASS 2: Bilateral Skin Silk + Eye Clarity Pop + Studio Depth -> Output
   gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   gl.useProgram(p2);
   gl.activeTexture(gl.TEXTURE0);
@@ -842,6 +1271,15 @@ function renderViaWebGL2(img, profile, w, h) {
   gl.uniform2f(u2.uTexel, 1 / w, 1 / h);
   gl.uniform1f(u2.uClarity, clarity);
   gl.uniform1f(u2.uSkinMask, skinClarityMask);
+  gl.uniform1f(u2.uSkinSmooth, skinSmooth);
+  gl.uniform1f(u2.uEyePop, eyePop);
+  gl.uniform1f(u2.uBgSoften, bgSoften);
+  gl.uniform1f(u2.uFaceCount, vGl.faceCount);
+  gl.uniform4fv(u2.uFace0, vGl.face0);
+  gl.uniform4fv(u2.uFace1, vGl.face1);
+  gl.uniform4fv(u2.uEye0, vGl.eye0);
+  gl.uniform4fv(u2.uEye1, vGl.eye1);
+  gl.uniform4fv(u2.uSubject, vGl.subject);
   gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 
   gl.bindVertexArray(null);
@@ -849,8 +1287,13 @@ function renderViaWebGL2(img, profile, w, h) {
 }
 
 // ==========================================
-// CPU FALLBACK RENDERER (FOR HUGE IMAGES / NO WEBGL2)
+// CPU FALLBACK RENDERER
 // ==========================================
+function smoothstep(e0, e1, x) {
+  const t = clamp((x - e0) / (e1 - e0), 0, 1);
+  return t * t * (3 - 2 * t);
+}
+
 function applySmartClarityCpu(data, w, h, amount, skinMaskWeight) {
   if (amount <= 0.01) return;
   const n = w * h;
@@ -886,11 +1329,14 @@ function renderViaCpu(img, profile, canvas, ctx, w, h) {
 
   const {
     wbR, wbG, wbB, blackStretch, whiteStretch,
-    exposure, contrast, shadowLift, highlightRoll, centerRelight,
+    exposure, contrast, shadowLift, highlightRoll,
+    centerRelight, faceRelight, bgDepth,
     vibrance, warmHighlights, coolShadows,
-    clarity, skinClarityMask, vignette, hsl
+    clarity, skinClarityMask, vignette, hsl, vision
   } = profile;
 
+  const faces = vision?.faces || [];
+  const sub = vision?.subject || { x: 0.5, y: 0.5, rx: 0.36, ry: 0.36 };
   const expMult = Math.pow(2, exposure);
   const invSpan = 1 / Math.max(0.35, 1 - blackStretch - whiteStretch);
   const invW = 1 / w;
@@ -901,22 +1347,34 @@ function renderViaCpu(img, profile, canvas, ctx, w, h) {
     hsl.blueS || hsl.blueL || hsl.neonS;
 
   for (let y = 0; y < h; y++) {
-    const dy = (y * invH - 0.5) * 2;
+    const ny = y * invH;
+    const dy = (ny - sub.y) * 2;
     const dy2 = dy * dy;
     for (let x = 0; x < w; x++) {
+      const nx = x * invW;
       const i = (y * w + x) * 4;
-      const dx = (x * invW - 0.5) * 2;
+      const dx = (nx - sub.x) * 2;
       const dist2 = dx * dx + dy2;
+
+      let fMask = 0;
+      for (let k = 0; k < faces.length; k++) {
+        const f = faces[k];
+        const fd = Math.hypot((nx - f.cx) / Math.max(0.02, f.rx), (ny - f.cy) / Math.max(0.02, f.ry));
+        fMask = Math.max(fMask, 1 - smoothstep(0.55, 1.45, fd));
+      }
+      const sd = Math.hypot((nx - sub.x) / Math.max(0.02, sub.rx), (ny - sub.y) / Math.max(0.02, sub.ry));
+      const subMask = Math.max(fMask, 1 - smoothstep(0.45, 1.45, sd));
 
       let r = clamp((d[i] / 255 - blackStretch) * invSpan, 0, 1.15) * wbR * expMult;
       let g = clamp((d[i + 1] / 255 - blackStretch) * invSpan, 0, 1.15) * wbG * expMult;
       let b = clamp((d[i + 2] / 255 - blackStretch) * invSpan, 0, 1.15) * wbB * expMult;
 
       let lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-      const shMask = Math.pow(clamp(1 - lum, 0, 1), 2.1);
+      const shMask = Math.pow(clamp(1 - lum, 0, 1), 2.0);
       const hiMask = Math.pow(clamp(lum, 0, 1), 2.3);
-      const relightBoost = centerRelight > 0.01 ? centerRelight * Math.exp(-dist2 * 1.45) * shMask : 0;
-      const toneGain = 1 + shadowLift * shMask + relightBoost - highlightRoll * hiMask;
+      const faceBoost = faceRelight > 0.005 ? faceRelight * fMask * (0.35 + 0.65 * shMask) : 0;
+      const subBoost = centerRelight > 0.01 ? centerRelight * Math.exp(-dist2 * 1.35) * shMask : 0;
+      const toneGain = Math.max(0.2, 1 + shadowLift * shMask + Math.max(faceBoost, subBoost) - highlightRoll * hiMask - bgDepth * (1 - subMask));
       r *= toneGain; g *= toneGain; b *= toneGain;
 
       const sCurve = (v) => {
@@ -973,7 +1431,7 @@ function renderViaCpu(img, profile, canvas, ctx, w, h) {
       g += warmHighlights * hiT * 0.16;
       b += coolShadows * shT * 0.48 - warmHighlights * hiT * 0.24;
 
-      const vig = 1 - vignette * clamp((dist2 - 0.38) * 0.65, 0, 1);
+      const vig = 1 - vignette * clamp((dist2 - 0.36) * 0.60, 0, 1);
 
       d[i] = clamp(r * vig * 255, 0, 255);
       d[i + 1] = clamp(g * vig * 255, 0, 255);

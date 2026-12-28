@@ -1,4 +1,4 @@
-import { analyzeImage, generatePsychologyProfile, renderProcessedCanvas, lastRenderStats } from './engine.js';
+import { analyzeImage, generatePsychologyProfile, renderProcessedCanvas, lastRenderStats, refineVisionWithNativeDetector } from './engine.js';
 
 const API_BASE = 'https://auraframe-pro-api-production.up.railway.app';
 
