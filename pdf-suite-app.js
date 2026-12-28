@@ -89,7 +89,7 @@ function updateWalletUI() {
     if ($('refLoggedOut') && $('refLoggedIn')) {
       $('refLoggedOut').style.display = 'none';
       $('refLoggedIn').style.display = 'block';
-      $('refLinkInput').value = `https://auraframe-pro-api-production.up.railway.app/?ref=${encodeURIComponent(user.ref_code || '')}`;
+      $('refLinkInput').value = `https://auraframe-pro.pages.dev/?ref=${encodeURIComponent(user.ref_code || '')}`;
       $('refFriendsStat').textContent = `Friends Joined: ${user.referral_count || 0}`;
       $('refBonusStat').textContent = `Bonus Credits Earned: ${user.referral_bonus_credits || 0}`;
     }
