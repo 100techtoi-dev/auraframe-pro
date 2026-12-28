@@ -1,5 +1,6 @@
 User-agent: *
 Allow: /
+Disallow: /traffic
 Disallow: /traffic.html
 
 User-agent: OAI-SearchBot
