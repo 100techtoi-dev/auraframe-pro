@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#0b0f19" />
-  <title>AuraFrame Pro — Private Human-Psychology Photo Studio</title>
+  <title>AuraFrame Pro — Private Passport, Exam, Doc Scanner &amp; DSLR Studio</title>
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="icon" href="./icon.svg" type="image/svg+xml" />
   <link rel="stylesheet" href="./styles.css" />
@@ -18,7 +18,7 @@
     </div>
     <div class="wallet-bar">
       <span id="creditPill" class="pill">Credits: 0</span>
-      <button id="buyBtn" class="btn btn-primary" type="button">Buy Credits (₹1/photo)</button>
+      <button id="buyBtn" class="btn btn-primary" type="button">Buy Credits (₹99)</button>
       <button id="authBtn" class="btn" type="button">Sign In</button>
     </div>
   </header>
@@ -26,28 +26,72 @@
   <main>
     <section class="card hero">
       <div>
-        <h1>Automatic Psychology Photo Engine</h1>
-        <p>Your photo never leaves your device. AuraFrame Pro analyzes skin tones, luminance curves, and color harmony locally across trillions of parameter states. Free unlimited previews — 1 Credit (₹1) for full-resolution clean download.</p>
+        <h1>Instant Passport, Exam &amp; Studio Photo Rescue</h1>
+        <p>Fix messy backgrounds, exact KB limits, shadowed IDs, and flat portraits in 1 tap — right inside your browser. Zero cloud uploads. Test free, pay ₹1/photo only when you download clean HD.</p>
       </div>
       <button id="installBtn" class="btn" style="display:none" type="button">Install App</button>
     </section>
 
     <section class="card">
-      <input id="fileInput" type="file" accept="image/*" hidden />
-      <div id="dropzone" class="dropzone">
-        <strong>Tap or Drop a Photo Here</strong>
-        <div class="sub" style="margin-top:6px">Processed 100% inside your browser • Zero cloud uploads • Full resolution preserved</div>
+      <div class="mode-tabs" role="tablist">
+        <button class="mode-tab active" data-mode="passport" type="button">
+          <span class="mode-title">Passport &amp; Exam</span>
+          <span class="mode-sub">White BG • Exact KB • 8-Sheet</span>
+        </button>
+        <button class="mode-tab" data-mode="scanner" type="button">
+          <span class="mode-title">Doc &amp; ID Scanner</span>
+          <span class="mode-sub">Zero Shadow • 50–200 KB</span>
+        </button>
+        <button class="mode-tab" data-mode="studio" type="button">
+          <span class="mode-title">DSLR &amp; Glow</span>
+          <span class="mode-sub">f/1.4 Bokeh • 4 Auto Looks</span>
+        </button>
       </div>
 
-      <div id="stageWrap" class="stage-wrap" style="margin-top:16px">
+      <input id="fileInput" type="file" accept="image/*" hidden />
+      <div id="dropzone" class="dropzone">
+        <strong id="dropTitle">Tap to Upload Selfie or Paper Signature</strong>
+        <div id="dropSub" class="sub" style="margin-top:6px">Auto white background • Auto head alignment • Exact 20–50 KB • 100% private in browser</div>
+      </div>
+
+      <div id="aiStatusBar" class="ai-status" style="display:none"></div>
+
+      <div id="stageWrap" class="stage-wrap" style="margin-top:14px">
+        <!-- Mode-specific 1-tap automatic preset bars -->
+        <div id="passportBar" class="mode-panel">
+          <div class="panel-label">1. Choose Official Portal Preset</div>
+          <div id="passportPresetGrid" class="preset-grid"></div>
+          <div id="passportExtraRow" class="extra-row">
+            <div class="bg-picks" id="passportBgPicks"></div>
+            <label class="sheet-toggle">
+              <input id="sheetToggle" type="checkbox" />
+              <span id="sheetToggleLabel">4×6" Print Sheet (8 Photos)</span>
+            </label>
+          </div>
+        </div>
+
+        <div id="scannerBar" class="mode-panel" style="display:none">
+          <div class="panel-label">Choose Clean Scan &amp; Size Target</div>
+          <div id="docPresetGrid" class="preset-grid"></div>
+        </div>
+
+        <div id="studioBar" class="mode-panel" style="display:none">
+          <div class="panel-label">AI Lens &amp; Studio Backdrop</div>
+          <div id="dslrModeGrid" class="preset-grid"></div>
+        </div>
+
+        <!-- Compliance Green Proof Badges (Passport & Scanner modes) -->
+        <div id="complianceRow" class="compliance-row" style="display:none"></div>
+
+        <!-- Split / Live Canvas Preview -->
         <div id="compareBox" class="compare-box">
           <canvas id="previewCanvas"></canvas>
         </div>
 
-        <div class="slider-row">
+        <div id="splitRow" class="slider-row">
           <span>Original</span>
           <input id="splitSlider" type="range" min="0" max="100" value="100" />
-          <span>Psychology Enhanced</span>
+          <span id="splitRightLabel">Enhanced</span>
         </div>
 
         <div id="cuesRow" class="chips"></div>
@@ -55,9 +99,9 @@
 
         <div class="controls">
           <div style="display:flex; gap:8px; flex-wrap:wrap">
-            <button id="autoBestBtn" class="btn" type="button">Auto Optimal</button>
-            <button id="rerollBtn" class="btn" type="button">New Psychology Variation</button>
-            <button id="newPhotoBtn" class="btn" type="button">Change Photo</button>
+            <button id="autoBestBtn" class="btn" type="button" style="display:none">Auto Optimal</button>
+            <button id="rerollBtn" class="btn" type="button" style="display:none">New Variation</button>
+            <button id="newPhotoBtn" class="btn" type="button">Upload Another Photo</button>
           </div>
           <button id="downloadBtn" class="btn btn-ok" type="button">Download Clean HD (1 Credit)</button>
         </div>
@@ -65,14 +109,14 @@
     </section>
 
     <section id="packsSection" class="card">
-      <h2 style="margin:0 0 6px; font-size:18px">Prepaid Credit Pack (Powered by Dodo Payments)</h2>
-      <div class="sub" style="margin-bottom:14px">Simple single pricing. 1 Credit = 1 Full-Resolution Clean Download (No Watermark, 100% Yours). Credits never expire.</div>
-      <div class="packs" style="max-width:380px">
+      <h2 style="margin:0 0 6px; font-size:18px">Skip the ₹200 Photo Studio — Pay ₹1 Per Clean Export</h2>
+      <div class="sub" style="margin-bottom:14px">One wallet works across Passport/Exam Photos, 8-Photo Print Sheets, Signatures, Document Scans &amp; DSLR Studio Portraits. Credits never expire.</div>
+      <div class="packs" style="max-width:410px">
         <div class="pack featured">
-          <div class="sub" style="color:var(--accent)">ALL-IN-ONE PACK</div>
+          <div class="sub" style="color:var(--accent)">ALL-IN-ONE CREDIT PACK • IDEAL FOR FAMILIES &amp; CYBER CAFÉS</div>
           <div class="price">₹99 <span class="sub" style="font-weight:500">+ GST / local taxes</span></div>
-          <div><strong>100 Credits</strong> • ₹0.99 / photo (excl. tax &amp; intl FX)</div>
-          <div class="sub">Applicable national GST or international VAT/FX fees are calculated automatically at checkout.</div>
+          <div><strong>100 Credits</strong> • ₹0.99 / HD export (Local studio: ₹150–₹250 for 1 set)</div>
+          <div class="sub">Powered by Dodo Payments. National GST or international VAT/FX calculated automatically at checkout.</div>
           <button class="btn btn-primary pack-buy" data-pack="pack_100" type="button">Buy 100 Credits</button>
         </div>
       </div>
@@ -94,7 +138,7 @@
   <div id="toast" class="toast"></div>
 
   <footer>
-    AuraFrame Pro • Zero-Upload Client-Side Engine • Payments secured by Dodo Payments
+    AuraFrame Pro • Zero-Upload Browser AI Engine • Payments secured by Dodo Payments
     <div style="margin-top:8px; display:flex; gap:14px; justify-content:center; flex-wrap:wrap">
       <a href="./privacy.html" style="color:var(--muted)">Privacy Policy</a>
       <a href="./terms.html" style="color:var(--muted)">Terms of Service</a>
