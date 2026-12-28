@@ -4,20 +4,19 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#0b0f19" />
-  <title>AuraFrame Pro — Indian Passport Photo, Exam 20–50 KB, Product Cutout &amp; ID Scanner</title>
-  <meta name="description" content="100% private in-browser AI photo studio. Create Indian Passport 35×45 mm &amp; 8-photo 4×6 sheets, IBPS/UPSC/NEET 20–50 KB photos &amp; signatures, Amazon/Meesho white-background cutouts, shadow-free ID scans, and DSLR f/1.4 portraits. Zero cloud uploads." />
-  <meta name="keywords" content="Indian passport photo white background, IBPS 20-50 KB photo signature resize, NEET photo 35x45mm, 8 passport photo 4x6 sheet, Meesho white background product cutout, Amazon product studio India, shadow free document scanner 100KB, private browser photo editor" />
+  <title>AuraFrame Pro — Passport, UPSC/OJAS 15KB, 200KB PDF Scanner &amp; Product Studio</title>
+  <meta name="description" content="100% private in-browser AI photo studio. Create UPSC, PSC, OJAS 10–15 KB &amp; Voter ID Form 6 white-background photos with Name/Date stamp, 8-photo 4×6 passport sheets, multi-page PDF under 200 KB, Amazon/Meesho product cutouts &amp; free WhatsApp/Instagram No-Crop DP." />
+  <meta name="keywords" content="photo resize for upsc, photo resize for ojas 15kb, resize photo for psc, voter id photo resize form 6, pdf under 200 kb converter, Indian passport 8 photo 4x6 sheet, resize image for whatsapp dp without cropping, Meesho white background product cutout" />
   <link rel="canonical" href="https://auraframe-pro-api-production.up.railway.app/" />
 
-  <!-- Open Graph / WhatsApp / Instagram / X Preview Metadata -->
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="AuraFrame Pro" />
-  <meta property="og:title" content="AuraFrame Pro — Instant Passport, Exam 20–50 KB, Product Studio &amp; DSLR AI" />
-  <meta property="og:description" content="Skip ₹200 studios &amp; ₹1,200/mo apps. Fix passport/exam photos, 8-photo 4×6 print sheets, Meesho/Amazon product cutouts &amp; ID scans right in your browser. 100% private — ₹1 per clean HD export." />
+  <meta property="og:title" content="AuraFrame Pro — Passport, UPSC/OJAS 15KB, 200KB PDF &amp; Product Studio" />
+  <meta property="og:description" content="100% private in-browser AI studio. Fix UPSC/OJAS/Voter ID photos, 8-photo 4×6 sheets, shadow-free 200 KB PDFs &amp; Amazon/Meesho cutouts with zero cloud uploads." />
   <meta property="og:url" content="https://auraframe-pro-api-production.up.railway.app/" />
   <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:title" content="AuraFrame Pro — 100% Private Browser AI Photo Studio" />
-  <meta name="twitter:description" content="Passport &amp; Exam exact-KB studio, 8-photo 4×6 print sheets, Amazon/Meesho product cutouts &amp; shadow-free ID scanner — runs 100% on your device." />
+  <meta name="twitter:title" content="AuraFrame Pro — 100% Private Browser AI Photo &amp; PDF Studio" />
+  <meta name="twitter:description" content="UPSC/OJAS/PSC 15–50 KB photos with Name &amp; Date, 8-photo passport sheets, multi-page PDF under 200 KB, Meesho cutouts &amp; free No-Crop DP." />
 
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="icon" href="./icon.svg" type="image/svg+xml" />
@@ -38,11 +37,11 @@
       "description": "100 Prepaid HD Export Credits (no subscription, never expire)"
     },
     "featureList": [
-      "Indian Passport 35x45mm & 8-Photo 4x6 Print Sheet Maker",
-      "IBPS, SBI, UPSC, NEET, GATE, PAN Exact-KB Photo & Black-Ink Signature Studio",
+      "UPSC, State PSC, OJAS Gujarat 10-15KB & Voter ID Form 6 White Background Photo & Signature Studio",
+      "Official Name and Date of Photo (DOP) Footer Stamp + 8-Photo 4x6 Print Sheet",
+      "Multi-Page Shadow-Free JPG to PDF Compiler Under 200KB & 500KB",
       "Amazon, Flipkart & Meesho White Background Product Cutout with Contact Shadows",
-      "Shadow-Free Flatbed Document & ID Scanner (50KB / 100KB / 200KB)",
-      "DSLR f/1.4 Optical Bokeh & 4-Pass WebGL2 HDR Portrait Engine"
+      "Free Watermark-Free WhatsApp DP & Instagram No-Crop Fit Tool"
     ]
   }
   </script>
@@ -64,36 +63,41 @@
   <main>
     <section class="card hero">
       <div>
-        <h1>All-in-One Browser AI Photo Studio</h1>
-        <p>Official Passport &amp; Exam photos, Amazon/Meesho product cutouts, shadow-free ID scans, and DSLR studio portraits — 100% private in your browser with zero cloud uploads. Test free, pay ₹1/photo only for clean HD export.</p>
+        <h1>All-in-One Browser AI Photo &amp; PDF Studio</h1>
+        <p>Official Passport, UPSC, OJAS 15 KB &amp; Voter ID photos, shadow-free 200 KB multi-page PDFs, Amazon/Meesho product cutouts, and free No-Crop WhatsApp/Instagram fit — 100% private in your browser with zero cloud uploads.</p>
       </div>
       <button id="installBtn" class="btn" style="display:none" type="button">Install App</button>
     </section>
 
     <section id="studioCard" class="card">
-      <div class="mode-tabs mode-tabs-4" role="tablist">
+      <div class="mode-tabs mode-tabs-5" role="tablist">
         <button class="mode-tab active" data-mode="passport" type="button">
           <span class="mode-title">Passport &amp; Exam</span>
-          <span class="mode-sub">White BG • Exact KB • 8-Sheet</span>
+          <span class="mode-sub">UPSC • OJAS 15KB • Voter ID</span>
+        </button>
+        <button class="mode-tab" data-mode="scanner" type="button">
+          <span class="mode-title">200 KB PDF &amp; Scan</span>
+          <span class="mode-sub">Multi-Page A4 • Zero Shadow</span>
         </button>
         <button class="mode-tab" data-mode="product" type="button">
           <span class="mode-title">Product Studio</span>
           <span class="mode-sub">Amazon/Meesho • Marble • PNG</span>
         </button>
-        <button class="mode-tab" data-mode="scanner" type="button">
-          <span class="mode-title">Doc &amp; ID Scanner</span>
-          <span class="mode-sub">Zero Shadow • 50–200 KB</span>
-        </button>
         <button class="mode-tab" data-mode="studio" type="button">
           <span class="mode-title">DSLR &amp; Glow</span>
           <span class="mode-sub">f/1.4 Bokeh • 4 Auto Looks</span>
         </button>
+        <button class="mode-tab mode-tab-free" data-mode="nocrop" type="button">
+          <span class="mode-title">No-Crop WhatsApp DP &amp; IG <span class="free-pill">100% FREE</span></span>
+          <span class="mode-sub">Fit full photo without cropping • Zero watermark • Instant HD</span>
+        </button>
       </div>
 
       <input id="fileInput" type="file" accept="image/*" hidden />
+      <input id="multiFileInput" type="file" accept="image/*" multiple hidden />
       <div id="dropzone" class="dropzone">
         <strong id="dropTitle">Tap to Upload Selfie or Paper Signature</strong>
-        <div id="dropSub" class="sub" style="margin-top:6px">Auto white background • Auto head alignment • Exact 20–50 KB • 100% private in browser</div>
+        <div id="dropSub" class="sub" style="margin-top:6px">Auto white background • Name &amp; Date stamp • OJAS 15 KB / UPSC / Voter ID • 100% private</div>
       </div>
 
       <div id="aiStatusBar" class="ai-status" style="display:none"></div>
@@ -110,6 +114,16 @@
               <span id="sheetToggleLabel">4×6" Print Sheet (8 Photos)</span>
             </label>
           </div>
+          <div id="stampRow" class="stamp-row">
+            <label class="sheet-toggle">
+              <input id="stampToggle" type="checkbox" />
+              <span>Add Name &amp; Date of Photo (UPSC / PSC / OJAS)</span>
+            </label>
+            <div id="stampInputs" class="stamp-inputs" style="display:none">
+              <input id="stampNameInput" type="text" maxlength="32" placeholder="Candidate Name (optional)" />
+              <input id="stampDateInput" type="text" maxlength="16" placeholder="DD/MM/YYYY" />
+            </div>
+          </div>
         </div>
 
         <!-- Mode 2: Universal Product Studio -->
@@ -118,16 +132,32 @@
           <div id="productPresetGrid" class="preset-grid"></div>
         </div>
 
-        <!-- Mode 3: Flatbed Doc Scanner -->
+        <!-- Mode 3: Flatbed Doc Scanner & Multi-Page PDF -->
         <div id="scannerBar" class="mode-panel" style="display:none">
-          <div class="panel-label">Choose Clean Scan &amp; Size Target</div>
+          <div class="panel-label">Choose Clean Scan or Multi-Page PDF Target</div>
           <div id="docPresetGrid" class="preset-grid"></div>
+          <div id="pdfPagesBar" class="extra-row" style="display:none">
+            <span id="pdfPagesCount" class="sub" style="color:#e2e8f0; font-weight:600">1 Page in PDF</span>
+            <div style="display:flex; gap:7px; flex-wrap:wrap">
+              <button id="addPdfPagesBtn" class="btn" type="button">+ Add More Pages</button>
+              <button id="clearPdfPagesBtn" class="btn" type="button" style="display:none">Reset to 1 Page</button>
+            </div>
+          </div>
         </div>
 
         <!-- Mode 4: DSLR & Studio Glow -->
         <div id="studioBar" class="mode-panel" style="display:none">
           <div class="panel-label">AI Lens &amp; Studio Backdrop</div>
           <div id="dslrModeGrid" class="preset-grid"></div>
+        </div>
+
+        <!-- Mode 5: Free No-Crop DP / IG -->
+        <div id="nocropBar" class="mode-panel" style="display:none">
+          <div class="panel-label">Free Full-Photo Fit (Zero Watermark, 0 Credits)</div>
+          <div id="nocropPresetGrid" class="preset-grid"></div>
+          <div class="extra-row">
+            <div id="nocropFillPicks" class="bg-picks"></div>
+          </div>
         </div>
 
         <!-- Compliance Green Proof Badges -->
@@ -161,7 +191,7 @@
 
     <section id="packsSection" class="card">
       <h2 style="margin:0 0 6px; font-size:18px">Skip ₹200 Studios &amp; ₹1,200/mo Seller Apps — Pay ₹1 Per Export</h2>
-      <div class="sub" style="margin-bottom:14px">One wallet works across Passport/Exam Photos, 8-Photo Sheets, Signatures, Amazon/Meesho Product Cutouts, Document Scans &amp; DSLR Portraits. Credits never expire.</div>
+      <div class="sub" style="margin-bottom:14px">One wallet works across Passport/UPSC/OJAS/Voter ID Photos, 8-Photo Sheets, Signatures, Multi-Page 200 KB PDFs, Amazon/Meesho Cutouts &amp; DSLR Portraits. Credits never expire.</div>
       <div class="packs" style="max-width:420px">
         <div class="pack featured">
           <div class="sub" style="color:var(--accent)">ALL-IN-ONE PACK • FAMILIES, SELLERS &amp; CYBER CAFÉS</div>
@@ -178,29 +208,29 @@
       <h2 style="margin:0 0 6px; font-size:18px">Popular 1-Tap Tools (Tap Any Preset to Start)</h2>
       <div class="sub" style="margin-bottom:12px">Built for urgent Indian portal deadlines, online sellers, and zero-upload privacy.</div>
       <div class="seo-grid">
-        <button class="seo-card seo-launch" data-mode="passport" data-preset="in_passport" data-sheet="1" type="button">
-          <strong>Indian Passport 35×45 mm &amp; 8-Photo Sheet</strong>
-          <span>Turns any home selfie into a pure white studio passport photo plus a printable 4×6" (300 DPI) 8-photo sheet.</span>
+        <button class="seo-card seo-launch" data-mode="passport" data-preset="upsc" type="button">
+          <strong>UPSC &amp; State PSC Photo + Name/Date Stamp</strong>
+          <span>Removes room clutter to pure white, stamps Name &amp; Date cleanly, and locks exact 20–50 KB / 300 KB portal limits.</span>
         </button>
-        <button class="seo-card seo-launch" data-mode="passport" data-preset="ibps_sbi" type="button">
-          <strong>IBPS / SBI / UPSC / NEET Exact-KB Photo</strong>
-          <span>Auto-aligns face ratio, removes wall clutter, and locks JPEG size cleanly inside 20–50 KB or 10–200 KB.</span>
+        <button class="seo-card seo-launch" data-mode="passport" data-preset="ojas_photo" type="button">
+          <strong>OJAS Gujarat 10–15 KB Photo &amp; Signature</strong>
+          <span>Exact 3.6×5.0 cm (213×295 px) photo &amp; 7.5×2.5 cm signature tightly balanced between 10 KB and 15 KB without blur.</span>
         </button>
-        <button class="seo-card seo-launch" data-mode="passport" data-preset="signature" type="button">
-          <strong>140×60 Exam Signature Cleaner (10–20 KB)</strong>
-          <span>Converts phone photos of pen signatures into pure black ink on spotless white paper for SSC, IBPS, UPSC &amp; PAN.</span>
+        <button class="seo-card seo-launch" data-mode="passport" data-preset="voter_id" type="button">
+          <strong>Voter ID Form 6 &amp; Passport 8-Photo Sheet</strong>
+          <span>Official 3.5×4.5 cm white-background EPIC photo under 100 KB plus printable 8-photo 4×6" (300 DPI) studio sheets.</span>
+        </button>
+        <button class="seo-card seo-launch" data-mode="scanner" data-preset="pdf_200" type="button">
+          <strong>Multi-Page JPG to PDF Under 200 KB</strong>
+          <span>Wipes yellow shadows off phone photos of marksheets &amp; Aadhaar and compiles them into one crisp A4 PDF under 200 KB.</span>
         </button>
         <button class="seo-card seo-launch" data-mode="product" data-preset="amazon_white" type="button">
           <strong>Amazon, Flipkart &amp; Meesho Product Studio</strong>
           <span>Hair-sharp AI cutout for sarees, jewelry, shoes &amp; bottles onto pure white, marble, or transparent PNG stages.</span>
         </button>
-        <button class="seo-card seo-launch" data-mode="scanner" data-preset="portal_100" type="button">
-          <strong>Shadow-Free Aadhaar &amp; Marksheet Scanner</strong>
-          <span>Wipes yellow tubelight cast and phone shadows off certificates while hitting exact ≤50 KB / ≤100 KB / ≤200 KB limits.</span>
-        </button>
-        <button class="seo-card seo-launch" data-mode="studio" data-preset="bokeh" type="button">
-          <strong>LinkedIn Studio &amp; DSLR f/1.4 Bokeh</strong>
-          <span>Instant optical background blur, executive studio backdrops, and 4-Pass GPU Local HDR with skin-safe eye clarity.</span>
+        <button class="seo-card seo-launch" data-mode="nocrop" data-preset="wa_dp" type="button">
+          <strong>Free WhatsApp DP &amp; Instagram No-Crop Fit</strong>
+          <span>Fit tall or wide photos without cutting off heads or edges — soft blur or clean studio borders, 100% free with zero watermark.</span>
         </button>
       </div>
     </section>
@@ -209,16 +239,16 @@
       <h2 style="margin:0 0 10px; font-size:17px">Quick Questions</h2>
       <div class="faq-list">
         <details>
-          <summary>Are my selfies, Aadhaar cards, or product photos uploaded to any server?</summary>
-          <p>Never. All neural cutouts, face alignment, document cleaning, and HDR rendering run 100% locally inside your own browser using WebGL2, MediaPipe, and WebAssembly.</p>
+          <summary>Are my selfies, Aadhaar cards, marksheets, or product photos uploaded to any server?</summary>
+          <p>Never. All neural cutouts, face alignment, multi-page PDF packing, and HDR rendering run 100% locally inside your own browser using WebGL2, MediaPipe, and WebAssembly.</p>
         </details>
         <details>
-          <summary>How does the 8-photo 4×6" passport sheet save money?</summary>
-          <p>Toggle the 4×6" Print Sheet inside Passport &amp; Exam mode to export a 300 DPI sheet of 8 properly sized photos. Any local photo shop prints a single 4×6" sheet for ₹10–₹20 instead of charging ₹150–₹250 for studio shoots.</p>
+          <summary>How does the OJAS 10–15 KB &amp; Multi-Page 200 KB PDF compression stay readable?</summary>
+          <p>First we clean dark shadows and messy backgrounds so file weight isn't wasted on noise, then our exact-KB binary search locks the highest visual quality that fits strictly inside the portal's limit.</p>
         </details>
         <details>
-          <summary>Do my 100 Credits expire, and can I use them across all 4 tools?</summary>
-          <p>Credits never expire and work across Passport/Exam photos, signatures, Amazon/Meesho product cutouts, document scans, and DSLR studio portraits—making one ₹99 pack ideal for families, sellers, and cyber cafés.</p>
+          <summary>Do my 100 Credits expire, and can I use them across all tools?</summary>
+          <p>Credits never expire and work across Passport/UPSC/OJAS/Voter ID photos, 8-photo sheets, signatures, multi-page 200 KB PDFs, Amazon/Meesho product cutouts, and DSLR portraits. No-Crop DP/IG is 100% free.</p>
         </details>
       </div>
     </section>

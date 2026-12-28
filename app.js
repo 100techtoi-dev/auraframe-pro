@@ -14,6 +14,8 @@ import {
   PRODUCT_PRESETS,
   DOC_PRESETS,
   DSLR_MODES,
+  NOCROP_PRESETS,
+  NOCROP_FILLS,
   clearAiImageCache,
   clearProductAiCache,
   getPersonMaskCanvas,
@@ -21,7 +23,9 @@ import {
   composePassportCanvas,
   renderSignatureCanvas,
   renderDocumentScanCanvas,
+  buildExactKBPdfBlob,
   composeDslrStudioCanvas,
+  renderNoCropCanvas,
   getProductCutoutMask,
   composeProductStageCanvas,
   drawCheckerboard,
@@ -39,30 +43,40 @@ let authMode = 'login';
 let deferredInstall = null;
 
 // Active studio state
-let activeMode = 'passport'; // 'passport' | 'product' | 'scanner' | 'studio'
+let activeMode = 'passport'; // 'passport' | 'product' | 'scanner' | 'studio' | 'nocrop'
 let selectedPassportId = 'in_passport';
 let selectedPassportBg = '#FFFFFF';
 let makePrintSheet = false;
+let stampEnabled = false;
 let selectedProductId = 'amazon_white';
-let selectedDocId = 'flatbed_200';
+let selectedDocId = 'pdf_200';
 let selectedDslrMode = 'bokeh';
+let selectedNoCropId = 'wa_dp';
+let selectedNoCropFill = 'blur';
 let activeStudioSeed = 0;
 
 let loadedImg = null;
+let pdfPageImgs = [];
 let imgStats = null;
 let currentProfile = null;
 let originalPreviewCanvas = null;
 let enhancedPreviewCanvas = null;
 let latestCleanCanvas = null;
-let latestExportMeta = { filename: 'AuraFramePro.jpg', minKB: 0, maxKB: 0, format: 'jpeg', kb: 0 };
+let latestPreparedBlob = null;
+let latestExportMeta = { filename: 'AuraFramePro.jpg', minKB: 0, maxKB: 0, format: 'jpeg', free: false, kb: 0 };
 let renderJobSeq = 0;
+
+// Default today's DD/MM/YYYY into Date of Photo box
+const nowD = new Date();
+const todayStr = `${String(nowD.getDate()).padStart(2, '0')}/${String(nowD.getMonth() + 1).padStart(2, '0')}/${nowD.getFullYear()}`;
+if ($('stampDateInput')) $('stampDateInput').value = todayStr;
 
 function toast(msg) {
   const el = $('toast');
   el.textContent = msg;
   el.classList.add('show');
   clearTimeout(el._t);
-  el._t = setTimeout(() => el.classList.remove('show'), 3400);
+  el._t = setTimeout(() => el.classList.remove('show'), 3600);
 }
 
 function setAiStatus(msg = '') {
@@ -108,6 +122,16 @@ async function refreshMe() {
   }
 }
 
+function decodeImageFile(file) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => { URL.revokeObjectURL(url); resolve(img); };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('Could not decode image')); };
+    img.src = url;
+  });
+}
+
 // ==========================================
 // BUILD PRESET CONTROLS
 // ==========================================
@@ -146,10 +170,32 @@ function renderModeControls() {
     </button>
   `).join('');
 
+  $('nocropPresetGrid').innerHTML = NOCROP_PRESETS.map((p) => `
+    <button class="preset-btn ${p.id === selectedNoCropId ? 'active' : ''}" data-nc="${p.id}" type="button">
+      <strong>${p.name}</strong>
+      <span>${p.sub}</span>
+    </button>
+  `).join('');
+
+  $('nocropFillPicks').innerHTML = NOCROP_FILLS.map((f) => `
+    <button class="bg-chip ${f.id === selectedNoCropFill ? 'active' : ''}" data-ncfill="${f.id}" type="button">
+      ${f.label}
+    </button>
+  `).join('');
+
   const curPassport = PASSPORT_PRESETS.find((p) => p.id === selectedPassportId) || PASSPORT_PRESETS[0];
-  $('passportExtraRow').style.display = curPassport.type === 'signature' ? 'none' : 'flex';
+  const isSig = curPassport.type === 'signature';
+  $('passportExtraRow').style.display = isSig ? 'none' : 'flex';
+  $('stampRow').style.display = isSig ? 'none' : 'block';
   if (curPassport.sheetLabel) $('sheetToggleLabel').textContent = curPassport.sheetLabel;
   $('sheetToggle').checked = makePrintSheet;
+  $('stampToggle').checked = stampEnabled;
+  $('stampInputs').style.display = stampEnabled ? 'grid' : 'none';
+
+  const curDoc = DOC_PRESETS.find((p) => p.id === selectedDocId) || DOC_PRESETS[0];
+  $('pdfPagesBar').style.display = curDoc.isPdf ? 'flex' : 'none';
+  $('pdfPagesCount').textContent = `${Math.max(1, pdfPageImgs.length)} Page${pdfPageImgs.length > 1 ? 's' : ''} in PDF`;
+  $('clearPdfPagesBtn').style.display = pdfPageImgs.length > 1 ? 'inline-flex' : 'none';
 
   $('passportPresetGrid').querySelectorAll('.preset-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -190,6 +236,22 @@ function renderModeControls() {
       if (loadedImg) runActiveMode();
     });
   });
+
+  $('nocropPresetGrid').querySelectorAll('.preset-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      selectedNoCropId = btn.dataset.nc;
+      renderModeControls();
+      if (loadedImg) runActiveMode();
+    });
+  });
+
+  $('nocropFillPicks').querySelectorAll('.bg-chip').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      selectedNoCropFill = btn.dataset.ncfill;
+      renderModeControls();
+      if (loadedImg) runActiveMode();
+    });
+  });
 }
 
 function updateModeChrome() {
@@ -200,7 +262,7 @@ function updateModeChrome() {
   const copyMap = {
     passport: {
       title: 'Tap to Upload Selfie or Paper Signature',
-      sub: 'Auto white background • Auto head straightening • Exact 20–50 KB • 8-Photo Print Sheet',
+      sub: 'Auto white background • Name & Date stamp • OJAS 15 KB / UPSC / PSC / Voter ID • 8-Photo Sheet',
       splitRight: 'Portal Ready'
     },
     product: {
@@ -209,14 +271,19 @@ function updateModeChrome() {
       splitRight: 'Studio Stage'
     },
     scanner: {
-      title: 'Tap to Upload Document, Marksheet or ID Photo',
-      sub: 'Removes yellow light & shadows • Crisp flatbed white • Hits exact 50 / 100 / 200 KB limit',
+      title: 'Tap to Upload Marksheet, Aadhaar or Certificate Photo',
+      sub: 'Removes yellow shadows • Combines multiple pages into 1 crisp A4 PDF under 200 KB or 500 KB',
       splitRight: 'Flatbed Clean'
     },
     studio: {
       title: 'Tap to Upload Any Portrait, Sunset or Night Photo',
       sub: 'True DSLR f/1.4 Bokeh • LinkedIn Studio Backdrops • 4-Pass GPU Local HDR',
       splitRight: 'Studio Enhanced'
+    },
+    nocrop: {
+      title: 'Tap to Fit Any Photo for WhatsApp DP or Instagram (100% Free)',
+      sub: 'Zero cropping • Soft blur or clean studio borders • Instant HD download with zero watermark',
+      splitRight: 'No-Crop Fit'
     }
   };
   const c = copyMap[activeMode];
@@ -228,6 +295,7 @@ function updateModeChrome() {
   $('productBar').style.display = activeMode === 'product' ? 'block' : 'none';
   $('scannerBar').style.display = activeMode === 'scanner' ? 'block' : 'none';
   $('studioBar').style.display = activeMode === 'studio' ? 'block' : 'none';
+  $('nocropBar').style.display = activeMode === 'nocrop' ? 'block' : 'none';
   $('autoBestBtn').style.display = activeMode === 'studio' ? 'inline-flex' : 'none';
   $('rerollBtn').style.display = activeMode === 'studio' ? 'inline-flex' : 'none';
 
@@ -246,6 +314,46 @@ document.querySelectorAll('.mode-tab').forEach((btn) => {
 $('sheetToggle').addEventListener('change', (e) => {
   makePrintSheet = e.target.checked;
   if (loadedImg && activeMode === 'passport') runActiveMode();
+});
+
+$('stampToggle').addEventListener('change', (e) => {
+  stampEnabled = e.target.checked;
+  $('stampInputs').style.display = stampEnabled ? 'grid' : 'none';
+  if (loadedImg && activeMode === 'passport') runActiveMode();
+});
+
+let stampTimer = null;
+const onStampType = () => {
+  clearTimeout(stampTimer);
+  stampTimer = setTimeout(() => {
+    if (loadedImg && activeMode === 'passport' && stampEnabled) runActiveMode();
+  }, 240);
+};
+$('stampNameInput').addEventListener('input', onStampType);
+$('stampDateInput').addEventListener('input', onStampType);
+
+$('addPdfPagesBtn').addEventListener('click', () => $('multiFileInput').click());
+$('clearPdfPagesBtn').addEventListener('click', () => {
+  if (!loadedImg) return;
+  pdfPageImgs = [loadedImg];
+  renderModeControls();
+  runActiveMode();
+});
+$('multiFileInput').addEventListener('change', async (e) => {
+  const files = Array.from(e.target.files || []).filter((f) => f.type.startsWith('image/'));
+  e.target.value = '';
+  if (!files.length) return;
+  setAiStatus(`Loading ${files.length} extra page${files.length > 1 ? 's' : ''}...`);
+  try {
+    const imgs = await Promise.all(files.map(decodeImageFile));
+    pdfPageImgs = [...pdfPageImgs, ...imgs].slice(0, 12);
+    renderModeControls();
+    runActiveMode();
+    toast(`PDF now has ${pdfPageImgs.length} pages.`);
+  } catch {
+    setAiStatus('');
+    toast('Could not decode one of the selected pages.');
+  }
 });
 
 // ==========================================
@@ -288,7 +396,7 @@ function drawSplitComparison() {
   }
 }
 
-function makeWatermarkedDisplayCanvas(cleanCanvas, minDisplayW = 540, wmText, showChecker = false) {
+function makeDisplayCanvas(cleanCanvas, minDisplayW = 540, wmText = '', showChecker = false) {
   const scale = cleanCanvas.width < minDisplayW
     ? Math.min(3.5, minDisplayW / Math.max(1, cleanCanvas.width))
     : Math.min(1, 860 / Math.max(cleanCanvas.width, cleanCanvas.height));
@@ -301,7 +409,7 @@ function makeWatermarkedDisplayCanvas(cleanCanvas, minDisplayW = 540, wmText, sh
   if (showChecker) drawCheckerboard(dctx, dw, dh, 18);
   dctx.imageSmoothingEnabled = true;
   dctx.drawImage(cleanCanvas, 0, 0, dw, dh);
-  bakePreviewWatermark(dctx, dw, dh, wmText);
+  if (wmText) bakePreviewWatermark(dctx, dw, dh, wmText);
   return disp;
 }
 
@@ -312,6 +420,7 @@ async function runPassportMode(jobId) {
   const preset = PASSPORT_PRESETS.find((p) => p.id === selectedPassportId) || PASSPORT_PRESETS[0];
   const compEl = $('complianceRow');
   $('cuesRow').innerHTML = '';
+  latestPreparedBlob = null;
 
   if (preset.type === 'signature') {
     setAiStatus('Cleaning paper shadow & extracting pure black ink...');
@@ -321,17 +430,18 @@ async function runPassportMode(jobId) {
 
     latestCleanCanvas = cleanSig;
     latestExportMeta = {
-      filename: `AuraFramePro-Signature-${preset.w}x${preset.h}.jpg`,
+      filename: `AuraFramePro-${preset.id}-${preset.w}x${preset.h}.jpg`,
       minKB: preset.minKB,
       maxKB: preset.maxKB,
       format: 'jpeg',
+      free: false,
       kb: packed.kb,
-      dna: `SIG-${preset.w}X${preset.h}`
+      dna: `SIG-${preset.id.toUpperCase()}`
     };
 
     originalPreviewCanvas = null;
     $('splitRow').style.display = 'none';
-    enhancedPreviewCanvas = makeWatermarkedDisplayCanvas(cleanSig, 560, 'AURAFRAME PRO • SIGNATURE PREVIEW • ₹1 CLEAN');
+    enhancedPreviewCanvas = makeDisplayCanvas(cleanSig, 560, 'AURAFRAME PRO • SIGNATURE PREVIEW • ₹1 CLEAN');
 
     const checks = [
       'Pure White Paper ✓',
@@ -341,8 +451,8 @@ async function runPassportMode(jobId) {
     ];
     compEl.style.display = 'flex';
     compEl.innerHTML = checks.map((c) => `<span class="ok-badge">${c}</span>`).join('');
-    $('dnaInfo').textContent = `Portal-Ready Signature • Auto-Trimmed & Centered • ${packed.kb} KB JPEG`;
-    $('downloadBtn').textContent = `Download Clean Signature (${packed.kb} KB • 1 Credit)`;
+    $('dnaInfo').textContent = `${preset.name} • Auto-Trimmed & Centered • ${packed.kb} KB JPEG`;
+    $('downloadBtn').textContent = `Download ${preset.name} (${packed.kb} KB • 1 Credit)`;
     setAiStatus('');
     drawSplitComparison();
     return;
@@ -358,9 +468,15 @@ async function runPassportMode(jobId) {
   geom.origW = loadedImg.naturalWidth;
   geom.origH = loadedImg.naturalHeight;
 
+  const stamp = {
+    enabled: stampEnabled,
+    name: $('stampNameInput')?.value || '',
+    date: $('stampDateInput')?.value || ''
+  };
+
   const baseProf = generatePsychologyProfile(imgStats, 0);
   const studioPolished = renderProcessedCanvas(loadedImg, baseProf, { maxEdge: 1400, watermark: false });
-  const cleanOut = composePassportCanvas(studioPolished, maskCanvas, geom, preset, selectedPassportBg, makePrintSheet);
+  const cleanOut = composePassportCanvas(studioPolished, maskCanvas, geom, preset, selectedPassportBg, makePrintSheet, stamp);
 
   const sizeOpts = makePrintSheet
     ? { minKB: 0, maxKB: 0, quality: 0.96 }
@@ -376,13 +492,14 @@ async function runPassportMode(jobId) {
     minKB: sizeOpts.minKB,
     maxKB: sizeOpts.maxKB,
     format: 'jpeg',
+    free: false,
     kb: packed.kb,
     dna: `${preset.id.toUpperCase()}-${makePrintSheet ? 'SHEET' : `${preset.w}X${preset.h}`}`
   };
 
   originalPreviewCanvas = null;
   $('splitRow').style.display = 'none';
-  enhancedPreviewCanvas = makeWatermarkedDisplayCanvas(
+  enhancedPreviewCanvas = makeDisplayCanvas(
     cleanOut,
     makePrintSheet ? 820 : 540,
     makePrintSheet ? 'AURAFRAME PRO • 4×6 PRINT SHEET • ₹1 UNLOCK' : 'AURAFRAME PRO • OFFICIAL PREVIEW • ₹1 CLEAN'
@@ -399,6 +516,8 @@ async function runPassportMode(jobId) {
       ? `Print-Ready ${packed.kb} KB ✓`
       : `Size: ${packed.kb} KB (${preset.minKB}–${preset.maxKB} KB) ✓`
   ];
+  if (stamp.enabled && (stamp.name.trim() || stamp.date.trim())) checks.push('Name/Date Stamped ✓');
+
   compEl.style.display = 'flex';
   compEl.innerHTML = checks.map((c) => `<span class="ok-badge">${c}</span>`).join('');
   $('dnaInfo').textContent = `${preset.name} • ${geom.method} • ${maskCanvas ? 'Neural Cutout Active' : 'Smart Framing'} • 100% On-Device`;
@@ -413,6 +532,7 @@ async function runProductMode(jobId) {
   const preset = PRODUCT_PRESETS.find((p) => p.id === selectedProductId) || PRODUCT_PRESETS[0];
   const compEl = $('complianceRow');
   $('cuesRow').innerHTML = '';
+  latestPreparedBlob = null;
 
   const cutout = await getProductCutoutMask(loadedImg, (s) => {
     if (jobId === renderJobSeq) setAiStatus(s);
@@ -423,7 +543,6 @@ async function runProductMode(jobId) {
   await new Promise((r) => setTimeout(r, 15));
   if (jobId !== renderJobSeq) return;
 
-  // Polish product colors & sharpness via WebGL2 before placing on studio stage
   const prodProf = generatePsychologyProfile(imgStats, 0);
   const polishedSrc = renderProcessedCanvas(loadedImg, prodProf, { maxEdge: 1600, watermark: false });
   const cleanStage = composeProductStageCanvas(polishedSrc, cutout, preset);
@@ -434,12 +553,13 @@ async function runProductMode(jobId) {
     minKB: 0,
     maxKB: 0,
     format: preset.format,
+    free: false,
     dna: `PROD-${preset.id.toUpperCase()}`
   };
 
   originalPreviewCanvas = null;
   $('splitRow').style.display = 'none';
-  enhancedPreviewCanvas = makeWatermarkedDisplayCanvas(
+  enhancedPreviewCanvas = makeDisplayCanvas(
     cleanStage,
     680,
     preset.format === 'png' ? 'AURAFRAME PRO • ALPHA PNG PREVIEW • ₹1 HD' : 'AURAFRAME PRO • PRODUCT STUDIO • ₹1 HD',
@@ -462,6 +582,53 @@ async function runProductMode(jobId) {
 
 async function runScannerMode(jobId) {
   const preset = DOC_PRESETS.find((p) => p.id === selectedDocId) || DOC_PRESETS[0];
+  $('cuesRow').innerHTML = '';
+  latestPreparedBlob = null;
+
+  if (preset.isPdf) {
+    const pages = pdfPageImgs.length ? pdfPageImgs : [loadedImg];
+    const pdfRes = await buildExactKBPdfBlob(pages, preset, (s) => {
+      if (jobId === renderJobSeq) setAiStatus(s);
+    });
+    if (jobId !== renderJobSeq) return;
+
+    latestCleanCanvas = pdfRes.previewCanvas;
+    latestPreparedBlob = pdfRes.blob;
+    latestExportMeta = {
+      filename: `AuraFramePro-${preset.id}-${pdfRes.pages}pages.pdf`,
+      minKB: 0,
+      maxKB: preset.maxKB,
+      format: 'pdf',
+      free: false,
+      kb: pdfRes.kb,
+      dna: `PDF-${preset.id.toUpperCase()}-${pdfRes.pages}P`
+    };
+
+    enhancedPreviewCanvas = makeDisplayCanvas(pdfRes.previewCanvas, 680, `AURAFRAME PRO • ${pdfRes.pages}-PAGE PDF PREVIEW • ₹1 HD`);
+    const orig = document.createElement('canvas');
+    orig.width = enhancedPreviewCanvas.width;
+    orig.height = enhancedPreviewCanvas.height;
+    orig.getContext('2d').drawImage(pages[0], 0, 0, orig.width, orig.height);
+    originalPreviewCanvas = orig;
+
+    $('splitRow').style.display = 'flex';
+    $('splitSlider').value = '100';
+
+    const checks = [
+      'Shadows & Yellow Cast Removed ✓',
+      `${pdfRes.pages} A4 Page${pdfRes.pages > 1 ? 's' : ''} Compiled ✓`,
+      `Exact PDF: ${pdfRes.kb} KB (≤${preset.maxKB} KB) ✓`,
+      '100% Offline in Browser ✓'
+    ];
+    $('complianceRow').style.display = 'flex';
+    $('complianceRow').innerHTML = checks.map((c) => `<span class="ok-badge">${c}</span>`).join('');
+    $('dnaInfo').textContent = `Multi-Page A4 PDF Compiler • Tap "+ Add More Pages" to combine marksheets & IDs • ${pdfRes.kb} KB`;
+    $('downloadBtn').textContent = `Download ${pdfRes.pages}-Page PDF (${pdfRes.kb} KB • 1 Credit)`;
+    setAiStatus('');
+    drawSplitComparison();
+    return;
+  }
+
   setAiStatus('Removing shadows & yellow lighting...');
   await new Promise((r) => setTimeout(r, 15));
   if (jobId !== renderJobSeq) return;
@@ -476,11 +643,12 @@ async function runScannerMode(jobId) {
     minKB: preset.minKB,
     maxKB: preset.maxKB,
     format: 'jpeg',
+    free: false,
     kb: packed.kb,
     dna: `SCAN-${preset.id.toUpperCase()}`
   };
 
-  enhancedPreviewCanvas = makeWatermarkedDisplayCanvas(cleanDoc, 680, 'AURAFRAME PRO • CLEAN SCAN PREVIEW • ₹1 HD');
+  enhancedPreviewCanvas = makeDisplayCanvas(cleanDoc, 680, 'AURAFRAME PRO • CLEAN SCAN PREVIEW • ₹1 HD');
   const orig = document.createElement('canvas');
   orig.width = enhancedPreviewCanvas.width;
   orig.height = enhancedPreviewCanvas.height;
@@ -489,7 +657,6 @@ async function runScannerMode(jobId) {
 
   $('splitRow').style.display = 'flex';
   $('splitSlider').value = '100';
-  $('cuesRow').innerHTML = '';
 
   const checks = [
     'Shadows & Yellow Cast Removed ✓',
@@ -509,6 +676,7 @@ async function runStudioMode(jobId, seed = activeStudioSeed) {
   activeStudioSeed = seed;
   highlightActiveLook(seed);
   $('complianceRow').style.display = 'none';
+  latestPreparedBlob = null;
 
   currentProfile = generatePsychologyProfile(imgStats, seed);
   let maskCanvas = null;
@@ -543,6 +711,7 @@ async function runStudioMode(jobId, seed = activeStudioSeed) {
     minKB: 0,
     maxKB: 0,
     format: 'jpeg',
+    free: false,
     dna: `${currentProfile.dna}-${selectedDslrMode.toUpperCase()}`
   };
 
@@ -558,6 +727,43 @@ async function runStudioMode(jobId, seed = activeStudioSeed) {
   drawSplitComparison();
 }
 
+async function runNoCropMode(jobId) {
+  const preset = NOCROP_PRESETS.find((p) => p.id === selectedNoCropId) || NOCROP_PRESETS[0];
+  $('cuesRow').innerHTML = '';
+  latestPreparedBlob = null;
+
+  const cleanFit = renderNoCropCanvas(loadedImg, preset, selectedNoCropFill);
+  if (jobId !== renderJobSeq) return;
+
+  latestCleanCanvas = cleanFit;
+  latestExportMeta = {
+    filename: `AuraFramePro-${preset.id}-${selectedNoCropFill}.jpg`,
+    minKB: 0,
+    maxKB: 0,
+    format: 'jpeg',
+    free: true,
+    dna: `FREE-NOCROP-${preset.id.toUpperCase()}`
+  };
+
+  originalPreviewCanvas = null;
+  $('splitRow').style.display = 'none';
+  // Zero watermark on the free No-Crop magnet!
+  enhancedPreviewCanvas = makeDisplayCanvas(cleanFit, 680, '');
+
+  const checks = [
+    '100% Free • Zero Watermark ✓',
+    'Zero Cropping ✓',
+    `${preset.w}×${preset.h} HD ✓`,
+    'No Account Needed ✓'
+  ];
+  $('complianceRow').style.display = 'flex';
+  $('complianceRow').innerHTML = checks.map((c) => `<span class="ok-badge">${c}</span>`).join('');
+  $('dnaInfo').textContent = `${preset.name} • Processed locally in your browser • Need Passport, Exam 15–50 KB, or 200 KB PDF? Tap tabs above.`;
+  $('downloadBtn').textContent = `Download Free HD (${preset.name})`;
+  setAiStatus('');
+  drawSplitComparison();
+}
+
 async function runActiveMode(seed = activeStudioSeed) {
   if (!loadedImg || !imgStats) return;
   const jobId = ++renderJobSeq;
@@ -565,11 +771,14 @@ async function runActiveMode(seed = activeStudioSeed) {
     const modeDetail = activeMode === 'passport' ? `passport:${selectedPassportId}`
       : activeMode === 'product' ? `product:${selectedProductId}`
       : activeMode === 'scanner' ? `scanner:${selectedDocId}`
+      : activeMode === 'nocrop' ? `nocrop:${selectedNoCropId}`
       : `studio:${selectedDslrMode}`;
     trackVisitEvent('mode_run', modeDetail);
+
     if (activeMode === 'passport') await runPassportMode(jobId);
     else if (activeMode === 'product') await runProductMode(jobId);
     else if (activeMode === 'scanner') await runScannerMode(jobId);
+    else if (activeMode === 'nocrop') await runNoCropMode(jobId);
     else await runStudioMode(jobId, seed);
   } catch (err) {
     console.error(err);
@@ -583,13 +792,11 @@ function loadFile(file) {
     toast('Please pick a valid image file.');
     return;
   }
-  const url = URL.createObjectURL(file);
-  const img = new Image();
-  img.onload = () => {
-    URL.revokeObjectURL(url);
+  decodeImageFile(file).then((img) => {
     clearAiImageCache();
     clearProductAiCache();
     loadedImg = img;
+    pdfPageImgs = [img];
     imgStats = analyzeImage(img);
     activeStudioSeed = 0;
 
@@ -597,7 +804,7 @@ function loadFile(file) {
     const lookStrip = document.getElementById('instantLookStrip');
     if (lookStrip) lookStrip.style.display = activeMode === 'studio' ? 'block' : 'none';
 
-    trackVisitEvent('photo_loaded');
+    trackVisitEvent('photo_loaded', activeMode);
     refineVisionWithNativeDetector(img, imgStats, () => {
       if (loadedImg === img && activeMode === 'studio') {
         mountInstantLookStrip(img, imgStats, activeStudioSeed, (s) => runActiveMode(s));
@@ -608,25 +815,21 @@ function loadFile(file) {
     $('dropzone').style.display = 'none';
     $('stageWrap').classList.add('active');
     $('splitSlider').value = '100';
+    renderModeControls();
     runActiveMode(0);
-  };
-  img.onerror = () => {
-    URL.revokeObjectURL(url);
-    toast('Could not decode this image.');
-  };
-  img.src = url;
+  }).catch(() => toast('Could not decode this image.'));
 }
 
 // ==========================================
-// EVENT WIRING (AUTH, DODO CHECKOUT, HD DOWNLOAD)
+// EVENT WIRING (AUTH, DODO CHECKOUT, FREE & PAID DOWNLOAD)
 // ==========================================
 $('compareBox').addEventListener('contextmenu', (e) => e.preventDefault());
 window.addEventListener('keydown', (e) => {
   if ((e.ctrlKey || e.metaKey) && ['s', 'p'].includes(e.key.toLowerCase())) {
     e.preventDefault();
-    toast('Use Download Clean HD (1 Credit) for watermark-free export.');
+    toast('Use the Download button below for clean full-resolution export.');
   }
-  if (e.key === 'PrintScreen') {
+  if (e.key === 'PrintScreen' && !latestExportMeta.free) {
     $('compareBox').classList.add('blur-guard');
     setTimeout(() => $('compareBox').classList.remove('blur-guard'), 900);
   }
@@ -634,7 +837,10 @@ window.addEventListener('keydown', (e) => {
 
 $('dropzone').addEventListener('click', () => $('fileInput').click());
 $('newPhotoBtn').addEventListener('click', () => $('fileInput').click());
-$('fileInput').addEventListener('change', (e) => loadFile(e.target.files[0]));
+$('fileInput').addEventListener('change', (e) => {
+  loadFile(e.target.files[0]);
+  e.target.value = '';
+});
 $('dropzone').addEventListener('dragover', (e) => e.preventDefault());
 $('dropzone').addEventListener('drop', (e) => {
   e.preventDefault();
@@ -694,7 +900,7 @@ document.querySelectorAll('.pack-buy').forEach((btn) => {
     if (!user) { openAuth('register'); toast('Sign in first so credits go to your wallet.'); return; }
     btn.disabled = true;
     try {
-      trackVisitEvent('checkout_click');
+      trackVisitEvent('checkout_click', activeMode);
       const data = await api('/api/checkout', {
         method: 'POST',
         body: JSON.stringify({ packId: btn.dataset.pack })
@@ -709,8 +915,25 @@ document.querySelectorAll('.pack-buy').forEach((btn) => {
   });
 });
 
+function triggerBlobDownload(blob, filename) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = filename;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+
 $('downloadBtn').addEventListener('click', async () => {
   if (!loadedImg) return;
+
+  // Free No-Crop DP / IG download (zero watermark, no account needed)
+  if (latestExportMeta.free && latestCleanCanvas) {
+    const packed = await exportCanvasBlob(latestCleanCanvas, { format: 'jpeg', quality: 0.96 });
+    triggerBlobDownload(packed.blob, latestExportMeta.filename);
+    toast('Free HD No-Crop downloaded! Try Passport, 200 KB PDF & Product Studio above.');
+    return;
+  }
+
   if (!user) { openAuth('login'); toast('Sign in to unlock clean HD download.'); return; }
   if (user.credits < 1) {
     $('packsSection').scrollIntoView({ behavior: 'smooth' });
@@ -733,6 +956,12 @@ $('downloadBtn').addEventListener('click', async () => {
     btn.textContent = 'Generating Exact File...';
     await new Promise((r) => setTimeout(r, 25));
 
+    if (latestExportMeta.format === 'pdf' && latestPreparedBlob) {
+      triggerBlobDownload(latestPreparedBlob, latestExportMeta.filename);
+      toast(`Downloaded ${latestExportMeta.kb} KB PDF! Credits left: ${user.credits}`);
+      return;
+    }
+
     let exportCanvas = latestCleanCanvas;
     if (!exportCanvas && activeMode === 'studio' && currentProfile) {
       const hdGraded = renderProcessedCanvas(loadedImg, currentProfile, { maxEdge: 0, watermark: false });
@@ -747,11 +976,7 @@ $('downloadBtn').addEventListener('click', async () => {
       quality: 0.96
     });
 
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(packed.blob);
-    a.download = latestExportMeta.filename;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    triggerBlobDownload(packed.blob, latestExportMeta.filename);
     toast(`Downloaded (${packed.kb} KB)! Credits left: ${user.credits}`);
   } catch (err) {
     toast(err.message);
@@ -761,59 +986,7 @@ $('downloadBtn').addEventListener('click', async () => {
   }
 });
 
-// Init UI
-renderModeControls();
-updateModeChrome();
-
-if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('./sw.js').catch(() => {});
-}
-window.addEventListener('beforeinstallprompt', (e) => {
-  e.preventDefault();
-  deferredInstall = e;
-  $('installBtn').style.display = 'inline-block';
-});
-$('installBtn').addEventListener('click', async () => {
-  if (!deferredInstall) return;
-  deferredInstall.prompt();
-  await deferredInstall.userChoice;
-  deferredInstall = null;
-  $('installBtn').style.display = 'none';
-});
-
-const params = new URLSearchParams(window.location.search);
-if (params.get('payment') === 'success') {
-  toast('Payment received! Syncing your credits...');
-  window.history.replaceState({}, '', window.location.pathname);
-}
-refreshMe();
-
-// Lightweight self-hosted visitor analytics (zero photos, zero 3rd-party trackers)
-function trackVisitEvent(eventName = 'page_view', detail = '') {
-  try {
-    const payload = JSON.stringify({
-      event: eventName,
-      detail,
-      path: location.pathname || '/',
-      referrer: document.referrer || '',
-      screen: `${window.screen?.width || 0}x${window.screen?.height || 0}`,
-      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || ''
-    });
-    const url = `${API_BASE}/api/track`;
-    if (navigator.sendBeacon) {
-      navigator.sendBeacon(url, new Blob([payload], { type: 'application/json' }));
-    } else {
-      fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: payload, keepalive: true }).catch(() => {});
-    }
-  } catch {}
-}
-if (!sessionStorage.getItem('af_visit_logged')) {
-  sessionStorage.setItem('af_visit_logged', '1');
-  trackVisitEvent('page_view');
-}
-
-
-// Stage 3: 1-Tap Viral Watermarked Share (WhatsApp / Instagram / System Share Sheet)
+// Share Preview Button
 const shareBtn = $('sharePreviewBtn');
 if (shareBtn) {
   shareBtn.addEventListener('click', async () => {
@@ -843,14 +1016,16 @@ if (shareBtn) {
   });
 }
 
-// Stage 3: Clickable SEO Quick-Launch Cards & Deep-Link URL Support (?mode=passport&preset=ibps_sbi)
-function applyModePresetDeepLink(mode, preset, sheetFlag) {
-  if (['passport', 'product', 'scanner', 'studio'].includes(mode)) activeMode = mode;
+// Deep-Link URL & Quick-Launch Cards
+function applyModePresetDeepLink(mode, preset, sheetFlag, stampFlag) {
+  if (['passport', 'product', 'scanner', 'studio', 'nocrop'].includes(mode)) activeMode = mode;
   if (mode === 'passport' && preset && PASSPORT_PRESETS.some((p) => p.id === preset)) selectedPassportId = preset;
   if (mode === 'product' && preset && PRODUCT_PRESETS.some((p) => p.id === preset)) selectedProductId = preset;
   if (mode === 'scanner' && preset && DOC_PRESETS.some((p) => p.id === preset)) selectedDocId = preset;
   if (mode === 'studio' && preset && DSLR_MODES.some((m) => m.id === preset)) selectedDslrMode = preset;
+  if (mode === 'nocrop' && preset && NOCROP_PRESETS.some((n) => n.id === preset)) selectedNoCropId = preset;
   if (sheetFlag !== undefined) makePrintSheet = sheetFlag === '1' || sheetFlag === true;
+  if (stampFlag !== undefined) stampEnabled = stampFlag === '1' || stampFlag === true;
   renderModeControls();
   updateModeChrome();
   if (loadedImg) runActiveMode();
@@ -858,13 +1033,62 @@ function applyModePresetDeepLink(mode, preset, sheetFlag) {
 
 document.querySelectorAll('.seo-launch').forEach((card) => {
   card.addEventListener('click', () => {
-    applyModePresetDeepLink(card.dataset.mode, card.dataset.preset, card.dataset.sheet);
+    applyModePresetDeepLink(card.dataset.mode, card.dataset.preset, card.dataset.sheet, card.dataset.stamp);
     $('studioCard')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     toast('Ready! Upload your photo above.');
   });
 });
 
-const dlMode = params.get('mode');
-const dlPreset = params.get('preset');
-const dlSheet = params.get('sheet');
-if (dlMode) applyModePresetDeepLink(dlMode, dlPreset, dlSheet || undefined);
+// Init UI + Deep-Link support (?mode=passport&preset=ojas_photo&stamp=1)
+const params = new URLSearchParams(window.location.search);
+if (params.get('payment') === 'success') {
+  toast('Payment received! Syncing your credits...');
+  window.history.replaceState({}, '', window.location.pathname);
+}
+if (params.get('mode')) {
+  applyModePresetDeepLink(params.get('mode'), params.get('preset'), params.get('sheet') || undefined, params.get('stamp') || undefined);
+} else {
+  renderModeControls();
+  updateModeChrome();
+}
+
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('./sw.js').catch(() => {});
+}
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  deferredInstall = e;
+  $('installBtn').style.display = 'inline-block';
+});
+$('installBtn').addEventListener('click', async () => {
+  if (!deferredInstall) return;
+  deferredInstall.prompt();
+  await deferredInstall.userChoice;
+  deferredInstall = null;
+  $('installBtn').style.display = 'none';
+});
+
+refreshMe();
+
+function trackVisitEvent(eventName = 'page_view', detail = '') {
+  try {
+    const payload = JSON.stringify({
+      event: eventName,
+      detail,
+      path: location.pathname || '/',
+      referrer: document.referrer || '',
+      screen: `${window.screen?.width || 0}x${window.screen?.height || 0}`,
+      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || ''
+    });
+    const url = `${API_BASE}/api/track`;
+    if (navigator.sendBeacon) {
+      navigator.sendBeacon(url, new Blob([payload], { type: 'application/json' }));
+    } else {
+      fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: payload, keepalive: true }).catch(() => {});
+    }
+  } catch {}
+}
+if (!sessionStorage.getItem('af_visit_logged')) {
+  sessionStorage.setItem('af_visit_logged', '1');
+  trackVisitEvent('page_view');
+}

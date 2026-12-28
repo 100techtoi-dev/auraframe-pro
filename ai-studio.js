@@ -1,22 +1,27 @@
-// AuraFrame Pro — On-Device Browser AI Studio (MediaPipe Vision + Exact-KB Packer + Flatbed Scanner + DSLR Bokeh)
-// 100% Client-Side • Zero Cloud Uploads • Lazy-Loaded & Cached Locally
+// AuraFrame Pro — On-Device Browser AI Studio (v14)
+// MediaPipe Vision + ORMBG Product Worker + Exact-KB JPEG/PDF Packer + Flatbed Scanner + Free No-Crop
 
 const MP_VISION_URL = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs';
 const MP_WASM_ROOT = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm';
 const MODEL_SEG = 'https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_segmenter/float16/latest/selfie_segmenter.tflite';
 const MODEL_FACE = 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/latest/face_landmarker.task';
+const PDFLIB_URL = 'https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js';
 
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 
 export const PASSPORT_PRESETS = [
-  { id: 'in_passport', name: 'Indian Passport', sub: '35×45 mm • White BG', type: 'photo', w: 630, h: 810, minKB: 30, maxKB: 300, headRatio: 0.68, eyeLine: 0.42, sheetCols: 4, sheetRows: 2, sheetCellW: 413, sheetCellH: 531, sheetLabel: '8 Photos (4×6" Sheet)' },
-  { id: 'us_oci',      name: 'US / OCI Visa',   sub: '2×2 inch • 600×600',  type: 'photo', w: 600, h: 600, minKB: 25, maxKB: 240, headRatio: 0.62, eyeLine: 0.43, sheetCols: 3, sheetRows: 2, sheetCellW: 560, sheetCellH: 560, sheetLabel: '6 Photos (4×6" Sheet)' },
-  { id: 'ibps_sbi',    name: 'IBPS / SBI / RBI', sub: '200×230 • 20–50 KB', type: 'photo', w: 200, h: 230, minKB: 20, maxKB: 50,  headRatio: 0.70, eyeLine: 0.42, sheetCols: 4, sheetRows: 2, sheetCellW: 413, sheetCellH: 475, sheetLabel: '8 Photos (4×6" Sheet)' },
-  { id: 'upsc',        name: 'UPSC Exam',       sub: '350×450 • 20–300 KB', type: 'photo', w: 350, h: 450, minKB: 20, maxKB: 300, headRatio: 0.74, eyeLine: 0.42, sheetCols: 4, sheetRows: 2, sheetCellW: 413, sheetCellH: 531, sheetLabel: '8 Photos (4×6" Sheet)' },
-  { id: 'neet_nta',    name: 'NEET UG / NTA',   sub: '35×45 mm • 10–200 KB', type: 'photo', w: 413, h: 531, minKB: 10, maxKB: 200, headRatio: 0.76, eyeLine: 0.42, sheetCols: 4, sheetRows: 2, sheetCellW: 413, sheetCellH: 531, sheetLabel: '8 Photos (4×6" Sheet)' },
-  { id: 'gate',        name: 'GATE Exam',       sub: '480×640 • 5–200 KB',  type: 'photo', w: 480, h: 640, minKB: 15, maxKB: 200, headRatio: 0.70, eyeLine: 0.42, sheetCols: 4, sheetRows: 2, sheetCellW: 400, sheetCellH: 533, sheetLabel: '8 Photos (4×6" Sheet)' },
-  { id: 'pan_card',    name: 'PAN Card',        sub: '213×213 • 10–50 KB',  type: 'photo', w: 213, h: 213, minKB: 12, maxKB: 50,  headRatio: 0.68, eyeLine: 0.43, sheetCols: 3, sheetRows: 2, sheetCellW: 540, sheetCellH: 540, sheetLabel: '6 Photos (4×6" Sheet)' },
-  { id: 'signature',   name: 'Exam Signature',  sub: '140×60 • 10–20 KB Ink', type: 'signature', w: 140, h: 60, minKB: 10, maxKB: 20 }
+  { id: 'in_passport', name: 'Indian Passport', sub: '35×45 mm • White BG',     type: 'photo', w: 630, h: 810, minKB: 30, maxKB: 300, headRatio: 0.68, eyeLine: 0.42, sheetCols: 4, sheetRows: 2, sheetCellW: 413, sheetCellH: 531, sheetLabel: '8 Photos (4×6" Sheet)' },
+  { id: 'upsc',        name: 'UPSC Exam',       sub: '350×450 • 20–300 KB',     type: 'photo', w: 350, h: 450, minKB: 20, maxKB: 300, headRatio: 0.74, eyeLine: 0.42, sheetCols: 4, sheetRows: 2, sheetCellW: 413, sheetCellH: 531, sheetLabel: '8 Photos (4×6" Sheet)' },
+  { id: 'state_psc',   name: 'State PSC / WBPSC', sub: '350×450 • 20–50 KB',    type: 'photo', w: 350, h: 450, minKB: 20, maxKB: 50,  headRatio: 0.72, eyeLine: 0.42, sheetCols: 4, sheetRows: 2, sheetCellW: 413, sheetCellH: 531, sheetLabel: '8 Photos (4×6" Sheet)' },
+  { id: 'ojas_photo',  name: 'OJAS Gujarat Photo', sub: '3.6×5 cm • 10–15 KB',  type: 'photo', w: 213, h: 295, minKB: 10, maxKB: 15,  headRatio: 0.70, eyeLine: 0.41, sheetCols: 4, sheetRows: 2, sheetCellW: 413, sheetCellH: 572, sheetLabel: '8 Photos (4×6" Sheet)' },
+  { id: 'ojas_sig',    name: 'OJAS Signature',  sub: '7.5×2.5 cm • 10–15 KB',   type: 'signature', w: 443, h: 148, minKB: 10, maxKB: 15 },
+  { id: 'voter_id',    name: 'Voter ID (Form 6)', sub: '3.5×4.5 cm • ≤100 KB',  type: 'photo', w: 413, h: 531, minKB: 15, maxKB: 98,  headRatio: 0.70, eyeLine: 0.42, sheetCols: 4, sheetRows: 2, sheetCellW: 413, sheetCellH: 531, sheetLabel: '8 Photos (4×6" Sheet)' },
+  { id: 'ibps_sbi',    name: 'IBPS / SBI / RBI', sub: '200×230 • 20–50 KB',     type: 'photo', w: 200, h: 230, minKB: 20, maxKB: 50,  headRatio: 0.70, eyeLine: 0.42, sheetCols: 4, sheetRows: 2, sheetCellW: 413, sheetCellH: 475, sheetLabel: '8 Photos (4×6" Sheet)' },
+  { id: 'neet_nta',    name: 'NEET UG / NTA',   sub: '35×45 mm • 10–200 KB',    type: 'photo', w: 413, h: 531, minKB: 10, maxKB: 200, headRatio: 0.76, eyeLine: 0.42, sheetCols: 4, sheetRows: 2, sheetCellW: 413, sheetCellH: 531, sheetLabel: '8 Photos (4×6" Sheet)' },
+  { id: 'us_oci',      name: 'US / OCI Visa',   sub: '2×2 inch • 600×600',      type: 'photo', w: 600, h: 600, minKB: 25, maxKB: 240, headRatio: 0.62, eyeLine: 0.43, sheetCols: 3, sheetRows: 2, sheetCellW: 560, sheetCellH: 560, sheetLabel: '6 Photos (4×6" Sheet)' },
+  { id: 'gate',        name: 'GATE Exam',       sub: '480×640 • 5–200 KB',      type: 'photo', w: 480, h: 640, minKB: 15, maxKB: 200, headRatio: 0.70, eyeLine: 0.42, sheetCols: 4, sheetRows: 2, sheetCellW: 400, sheetCellH: 533, sheetLabel: '8 Photos (4×6" Sheet)' },
+  { id: 'pan_card',    name: 'PAN Card',        sub: '213×213 • 10–50 KB',      type: 'photo', w: 213, h: 213, minKB: 12, maxKB: 50,  headRatio: 0.68, eyeLine: 0.43, sheetCols: 3, sheetRows: 2, sheetCellW: 540, sheetCellH: 540, sheetLabel: '6 Photos (4×6" Sheet)' },
+  { id: 'signature',   name: 'SSC / Exam Sign', sub: '140×60 • 10–20 KB Ink',   type: 'signature', w: 140, h: 60, minKB: 10, maxKB: 20 }
 ];
 
 export const PASSPORT_BGS = [
@@ -26,10 +31,12 @@ export const PASSPORT_BGS = [
 ];
 
 export const DOC_PRESETS = [
-  { id: 'flatbed_200', name: 'Flatbed White Scan', sub: 'Under 200 KB • Crisp Text', maxEdge: 1600, minKB: 20, maxKB: 195, bw: false },
-  { id: 'portal_100',  name: 'Portal Tight Scan',  sub: 'Under 100 KB • Forms/KYC',  maxEdge: 1280, minKB: 15, maxKB: 98,  bw: false },
-  { id: 'ultra_50',    name: 'Ultra-Light ID',     sub: 'Under 50 KB • Strict Limit', maxEdge: 960, minKB: 10, maxKB: 48,  bw: true },
-  { id: 'hd_color',    name: 'HD Color Document',  sub: 'Shadow-Free • Full Color',  maxEdge: 2048, minKB: 0,  maxKB: 0,   bw: false }
+  { id: 'pdf_200',     name: 'PDF Under 200 KB',   sub: 'Multi-Page • Clean A4 PDF', maxEdge: 1350, minKB: 0,  maxKB: 196, bw: false, isPdf: true },
+  { id: 'pdf_500',     name: 'PDF Under 500 KB',   sub: 'Multi-Page • Sharp A4 PDF', maxEdge: 1650, minKB: 0,  maxKB: 492, bw: false, isPdf: true },
+  { id: 'flatbed_200', name: 'JPG Under 200 KB',   sub: 'Flatbed White • Crisp Text', maxEdge: 1600, minKB: 20, maxKB: 195, bw: false, isPdf: false },
+  { id: 'portal_100',  name: 'JPG Under 100 KB',   sub: 'Tight Portal / KYC Scan',    maxEdge: 1280, minKB: 15, maxKB: 98,  bw: false, isPdf: false },
+  { id: 'ultra_50',    name: 'Ultra-Light 50 KB',  sub: 'Crisp B&W • Strict Limit',   maxEdge: 960,  minKB: 10, maxKB: 48,  bw: true,  isPdf: false },
+  { id: 'hd_color',    name: 'HD Color Document',  sub: 'Shadow-Free • Full Color',   maxEdge: 2048, minKB: 0,  maxKB: 0,   bw: false, isPdf: false }
 ];
 
 export const DSLR_MODES = [
@@ -40,12 +47,34 @@ export const DSLR_MODES = [
   { id: 'original',      name: 'Original BG',       tag: '4-Pass HDR Only' }
 ];
 
+export const NOCROP_PRESETS = [
+  { id: 'wa_dp',     name: 'WhatsApp DP (1:1)', sub: '1080×1080 • Full Fit', w: 1080, h: 1080 },
+  { id: 'ig_4x5',    name: 'Instagram (4:5)',   sub: '1080×1350 • Tall Post', w: 1080, h: 1350 },
+  { id: 'ig_square', name: 'Instagram (1:1)',   sub: '1080×1080 • Square',   w: 1080, h: 1080 }
+];
+
+export const NOCROP_FILLS = [
+  { id: 'blur',  label: 'Soft Blur Fill' },
+  { id: 'white', label: 'Pure White Frame' },
+  { id: 'dark',  label: 'Obsidian Dark' }
+];
+
+export const PRODUCT_PRESETS = [
+  { id: 'amazon_white',   name: 'Amazon / Flipkart', sub: '1600×1600 • Pure White',   w: 1600, h: 1600, fill: 0.84, bg: 'pure_white',   shadow: true,  format: 'jpeg', badge: 'Amazon/Flipkart 85% Fill ✓' },
+  { id: 'meesho_square',  name: 'Meesho Catalog',    sub: '1200×1200 • Studio Light', w: 1200, h: 1200, fill: 0.82, bg: 'warm_white',   shadow: true,  format: 'jpeg', badge: 'Meesho 1:1 Catalog Ready ✓' },
+  { id: 'luxury_marble',  name: 'White Marble',      sub: '1400×1400 • Soft Stage',   w: 1400, h: 1400, fill: 0.78, bg: 'marble',       shadow: true,  format: 'jpeg', badge: 'Studio Marble Stage ✓' },
+  { id: 'insta_boutique', name: 'Insta Shop (4:5)',  sub: '1200×1500 • Soft Cream',   w: 1200, h: 1500, fill: 0.78, bg: 'cream_peach',  shadow: true,  format: 'jpeg', badge: 'Instagram 4:5 Feed Ready ✓' },
+  { id: 'dark_luxury',    name: 'Dark Luxury',       sub: '1400×1400 • Spotlight',    w: 1400, h: 1400, fill: 0.78, bg: 'dark_luxury',  shadow: true,  format: 'jpeg', badge: 'Dark Studio Spotlight ✓' },
+  { id: 'transparent',    name: 'Transparent PNG',   sub: 'Alpha Cutout • Canva',     w: 1400, h: 1400, fill: 0.88, bg: 'transparent',  shadow: false, format: 'png',  badge: 'Lossless Alpha PNG ✓' }
+];
+
 // ==========================================
 // LAZY-LOADED MEDIAPIPE VISION SINGLETONS
 // ==========================================
 let visionLibPromise = null;
 let segmenterPromise = null;
 let landmarkerPromise = null;
+let pdfLibPromise = null;
 let cachedMaskImg = null;
 let cachedMaskCanvas = null;
 let cachedGeomImg = null;
@@ -111,6 +140,25 @@ async function getLandmarker(onStatus) {
   return landmarkerPromise;
 }
 
+function getPdfLib(onStatus) {
+  if (window.PDFLib) return Promise.resolve(window.PDFLib);
+  if (!pdfLibPromise) {
+    pdfLibPromise = new Promise((resolve, reject) => {
+      if (onStatus) onStatus('Loading on-device PDF compiler (MIT, cached once)...');
+      const s = document.createElement('script');
+      s.src = PDFLIB_URL;
+      s.async = true;
+      s.onload = () => (window.PDFLib ? resolve(window.PDFLib) : reject(new Error('PDFLib failed to initialize')));
+      s.onerror = () => {
+        pdfLibPromise = null;
+        reject(new Error('Could not load PDF compiler library'));
+      };
+      document.head.appendChild(s);
+    });
+  }
+  return pdfLibPromise;
+}
+
 export function clearAiImageCache() {
   cachedMaskImg = null;
   cachedMaskCanvas = null;
@@ -118,7 +166,6 @@ export function clearAiImageCache() {
   cachedGeomData = null;
 }
 
-// Returns an alpha-channel canvas (white with smooth alpha = foreground person)
 export async function getPersonMaskCanvas(img, onStatus) {
   if (cachedMaskImg === img && cachedMaskCanvas) return cachedMaskCanvas;
   try {
@@ -152,7 +199,6 @@ export async function getPersonMaskCanvas(img, onStatus) {
     const d = imgData.data;
 
     for (let i = 0, p = 0; p < arr.length; p++, i += 4) {
-      // Smooth anti-aliased edge ramp removes background fringe cleanly
       const raw = arr[p];
       const t = clamp((raw - 0.34) / 0.38, 0, 1);
       const alpha = t * t * (3 - 2 * t);
@@ -225,7 +271,6 @@ export async function detectPortraitGeometry(img, fallbackVision, onStatus) {
     console.warn('MediaPipe FaceLandmarker fallback:', err);
   }
 
-  // Fallback to local on-device vision detector
   const f = fallbackVision?.faces?.[0];
   if (f) {
     const geom = {
@@ -275,7 +320,7 @@ async function padJpegToMinBytes(blob, targetBytes) {
     const segLen = payloadLen + 2;
     const seg = new Uint8Array(4 + payloadLen);
     seg[0] = 0xff;
-    seg[1] = 0xfe; // Standard JPEG COM marker
+    seg[1] = 0xfe;
     seg[2] = (segLen >> 8) & 0xff;
     seg[3] = segLen & 0xff;
     seg.fill(0x20, 4);
@@ -307,10 +352,10 @@ export async function exportExactKBBlob(canvas, { minKB = 0, maxKB = 0, quality 
   let bestQ = 0.96;
 
   if (bestBlob.size > maxBytes) {
-    let lo = 0.16;
+    let lo = 0.14;
     let hi = 0.95;
     bestBlob = null;
-    for (let step = 0; step < 7; step++) {
+    for (let step = 0; step < 8; step++) {
       const mid = (lo + hi) * 0.5;
       const b = await canvasToJpegBlob(canvas, mid);
       if (b.size <= maxBytes) {
@@ -322,7 +367,7 @@ export async function exportExactKBBlob(canvas, { minKB = 0, maxKB = 0, quality 
       }
     }
     if (!bestBlob) {
-      bestQ = 0.12;
+      bestQ = 0.10;
       bestBlob = await canvasToJpegBlob(canvas, bestQ);
     }
   }
@@ -330,7 +375,7 @@ export async function exportExactKBBlob(canvas, { minKB = 0, maxKB = 0, quality 
   let padded = false;
   if (minBytes > 0 && bestBlob.size < minBytes) {
     const targetBytes = maxKB
-      ? Math.min(maxBytes - 512, Math.max(minBytes + 512, Math.round(minBytes + (maxBytes - minBytes) * 0.35)))
+      ? Math.min(maxBytes - 320, Math.max(minBytes + 320, Math.round(minBytes + (maxBytes - minBytes) * 0.45)))
       : minBytes + 1024;
     if (targetBytes > bestBlob.size) {
       bestBlob = await padJpegToMinBytes(bestBlob, targetBytes);
@@ -370,22 +415,23 @@ export function bakePreviewWatermark(ctx, w, h, label = 'AURAFRAME PRO • FREE 
 }
 
 // ==========================================
-// MODE 1A: OFFICIAL PASSPORT / EXAM PHOTO + 8-PHOTO 4×6" PRINT SHEET
+// MODE 1A: OFFICIAL PASSPORT / EXAM PHOTO + NAME & DATE STAMP + 4×6" PRINT SHEET
 // ==========================================
-export function composePassportCanvas(polishedSrcCanvas, maskCanvas, geom, preset, bgHex = '#FFFFFF', makeSheet = false) {
+export function composePassportCanvas(polishedSrcCanvas, maskCanvas, geom, preset, bgHex = '#FFFFFF', makeSheet = false, stamp = null) {
   const outW = makeSheet ? preset.sheetCellW : preset.w;
   const outH = makeSheet ? preset.sheetCellH : preset.h;
+  const stampName = String(stamp?.name || '').trim().toUpperCase();
+  const stampDate = String(stamp?.date || '').trim();
+  const hasStamp = Boolean(stamp?.enabled && (stampName || stampDate));
 
   const single = document.createElement('canvas');
   single.width = outW;
   single.height = outH;
   const ctx = single.getContext('2d');
 
-  // Fill pure compliant background
   ctx.fillStyle = bgHex;
   ctx.fillRect(0, 0, outW, outH);
 
-  // Map source coordinates from original image dimensions to polishedSrcCanvas dimensions
   const srcW = polishedSrcCanvas.width;
   const srcH = polishedSrcCanvas.height;
   const sxRatio = srcW / Math.max(1, geom.origW || srcW);
@@ -395,15 +441,17 @@ export function composePassportCanvas(polishedSrcCanvas, maskCanvas, geom, prese
   const eyeY = geom.eyeMidY * syRatio;
   const headH = geom.headH * syRatio;
 
-  const targetHeadH = outH * preset.headRatio;
+  const effHeadRatio = hasStamp ? preset.headRatio * 0.90 : preset.headRatio;
+  const effEyeLine = hasStamp ? Math.max(0.35, preset.eyeLine - 0.045) : preset.eyeLine;
+
+  const targetHeadH = outH * effHeadRatio;
   let drawScale = targetHeadH / Math.max(20, headH);
-  // Prevent zooming so far out that empty side margins show when mask is absent
   if (!maskCanvas) {
     drawScale = Math.max(drawScale, outW / srcW, outH / srcH);
   }
 
   const destEyeX = outW * 0.5;
-  const destEyeY = outH * preset.eyeLine;
+  const destEyeY = outH * effEyeLine;
   const fixAngle = Math.abs(geom.rollRad) > 0.022 ? -geom.rollRad : 0;
 
   if (maskCanvas) {
@@ -418,7 +466,6 @@ export function composePassportCanvas(polishedSrcCanvas, maskCanvas, geom, prese
     fctx.scale(drawScale, drawScale);
     fctx.drawImage(polishedSrcCanvas, -eyeX, -eyeY, srcW, srcH);
 
-    // Clip subject cleanly using neural alpha mask
     fctx.globalCompositeOperation = 'destination-in';
     fctx.drawImage(maskCanvas, -eyeX, -eyeY, srcW, srcH);
     fctx.restore();
@@ -433,9 +480,41 @@ export function composePassportCanvas(polishedSrcCanvas, maskCanvas, geom, prese
     ctx.restore();
   }
 
+  // Official Name + Date of Photo white footer band (UPSC / PSC / OJAS / NEET)
+  if (hasStamp) {
+    const lines = [stampName, stampDate ? `DOP: ${stampDate}` : ''].filter(Boolean);
+    const bandH = Math.round(outH * (lines.length === 2 ? 0.165 : 0.115));
+    const bandY = outH - bandH;
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(0, bandY, outW, bandH);
+    ctx.strokeStyle = '#CBD5E1';
+    ctx.lineWidth = Math.max(1, outW * 0.003);
+    ctx.beginPath();
+    ctx.moveTo(0, bandY);
+    ctx.lineTo(outW, bandY);
+    ctx.stroke();
+
+    ctx.fillStyle = '#0F172A';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const baseFont = Math.max(9, Math.round(bandH * (lines.length === 2 ? 0.34 : 0.50)));
+
+    lines.forEach((line, idx) => {
+      let fs = baseFont;
+      ctx.font = `700 ${fs}px system-ui, -apple-system, Arial, sans-serif`;
+      while (ctx.measureText(line).width > outW * 0.92 && fs > 8) {
+        fs -= 1;
+        ctx.font = `700 ${fs}px system-ui, -apple-system, Arial, sans-serif`;
+      }
+      const cy = lines.length === 2
+        ? bandY + bandH * (idx === 0 ? 0.32 : 0.72)
+        : bandY + bandH * 0.52;
+      ctx.fillText(line, outW * 0.5, cy);
+    });
+  }
+
   if (!makeSheet) return single;
 
-  // Build 4×6 inch (1800×1200 px @ 300 DPI) Print-Ready Sheet with Scissor Guides
   const sheet = document.createElement('canvas');
   sheet.width = 1800;
   sheet.height = 1200;
@@ -471,7 +550,7 @@ export function composePassportCanvas(polishedSrcCanvas, maskCanvas, geom, prese
 }
 
 // ==========================================
-// MODE 1B: CLEAN PURE BLACK-INK EXAM SIGNATURE (140×60, 10–20 KB)
+// MODE 1B: CLEAN PURE BLACK-INK EXAM SIGNATURE (SSC / IBPS / OJAS)
 // ==========================================
 export function renderSignatureCanvas(img, preset) {
   const maxW = 900;
@@ -485,7 +564,6 @@ export function renderSignatureCanvas(img, preset) {
   const wctx = work.getContext('2d', { willReadFrequently: true });
   wctx.drawImage(img, 0, 0, w, h);
 
-  // Estimate smooth local paper brightness (removes shadows & yellow paper tint)
   const bw = Math.max(12, Math.round(w / 18));
   const bh = Math.max(8, Math.round(h / 18));
   const small = document.createElement('canvas');
@@ -515,12 +593,11 @@ export function renderSignatureCanvas(img, preset) {
       const bgLum = Math.max(35, 0.299 * bd[i] + 0.587 * bd[i + 1] + 0.114 * bd[i + 2]);
       const ratio = lum / bgLum;
 
-      // Soft threshold: anything noticeably darker than local paper becomes crisp dark ink
       const ink = clamp((0.83 - ratio) / 0.24, 0, 1);
       const val = Math.round((1 - ink) * 255);
       sd[i] = val;
       sd[i + 1] = val;
-      sd[i + 2] = Math.min(255, val + Math.round(ink * 12)); // subtle deep black-navy richness
+      sd[i + 2] = Math.min(255, val + Math.round(ink * 12));
       sd[i + 3] = 255;
 
       if (ink > 0.35) {
@@ -567,10 +644,11 @@ export function renderSignatureCanvas(img, preset) {
 }
 
 // ==========================================
-// MODE 2: FLATBED DOCUMENT & ID SCANNER (ZERO SHADOW / ZERO YELLOW CAST)
+// MODE 3: FLATBED DOCUMENT SCANNER & MULTI-PAGE EXACT-KB PDF COMPILER
 // ==========================================
-export function renderDocumentScanCanvas(img, preset) {
-  const scale = preset.maxEdge ? Math.min(1, preset.maxEdge / Math.max(img.naturalWidth, img.naturalHeight)) : 1;
+export function renderDocumentScanCanvas(img, preset, overrideMaxEdge = 0) {
+  const edgeCap = overrideMaxEdge || preset.maxEdge;
+  const scale = edgeCap ? Math.min(1, edgeCap / Math.max(img.naturalWidth, img.naturalHeight)) : 1;
   const w = Math.max(64, Math.round(img.naturalWidth * scale));
   const h = Math.max(64, Math.round(img.naturalHeight * scale));
 
@@ -580,7 +658,6 @@ export function renderDocumentScanCanvas(img, preset) {
   const ctx = out.getContext('2d', { willReadFrequently: true });
   ctx.drawImage(img, 0, 0, w, h);
 
-  // Smooth illumination field (downscale to ~36px, upscale smoothly)
   const iw = clamp(Math.round(w / 28), 16, 48);
   const ih = clamp(Math.round(h / 28), 16, 48);
   const small = document.createElement('canvas');
@@ -601,20 +678,17 @@ export function renderDocumentScanCanvas(img, preset) {
   const id = ill.data;
 
   for (let i = 0; i < sd.length; i += 4) {
-    // Divide pixel by local ambient illumination -> neutralizes yellow lamps & camera shadows
     const nr = (sd[i] / Math.max(42, id[i])) * 246;
     const ng = (sd[i + 1] / Math.max(42, id[i + 1])) * 246;
     const nb = (sd[i + 2] / Math.max(42, id[i + 2])) * 246;
 
     if (preset.bw) {
       const l = clamp((0.299 * nr + 0.587 * ng + 0.114 * nb) / 255, 0, 1);
-      // High-clarity document curve: crisp dark text, pure clean paper
       const c = clamp((l - 0.14) / 0.74, 0, 1);
       const s = c * c * (3 - 2 * c);
       const v = Math.round(s * 255);
       sd[i] = v; sd[i + 1] = v; sd[i + 2] = v;
     } else {
-      // Preserve colored stamps, photos & logos while whitening background paper
       const whiteSnap = (v) => {
         const t = clamp(v / 255, 0, 1);
         const stretched = clamp((t - 0.06) / 0.89, 0, 1);
@@ -629,13 +703,82 @@ export function renderDocumentScanCanvas(img, preset) {
   return out;
 }
 
+export async function buildExactKBPdfBlob(imgList, preset, onStatus) {
+  const PDFLib = await getPdfLib(onStatus);
+  const maxBytes = (preset.maxKB || 196) * 1024;
+  const pageCount = imgList.length;
+
+  // Scale initial resolution gracefully when combining many pages into 200 KB
+  let maxEdge = pageCount <= 1 ? preset.maxEdge : pageCount <= 3 ? 1150 : 900;
+  if (onStatus) onStatus(`Cleaning shadows on ${pageCount} page${pageCount > 1 ? 's' : ''}...`);
+  let scannedCanvases = imgList.map((im) => renderDocumentScanCanvas(im, preset, maxEdge));
+
+  async function assemblePdf(canvases, q) {
+    const pdfDoc = await PDFLib.PDFDocument.create();
+    for (const c of canvases) {
+      const jpgBlob = await canvasToJpegBlob(c, q);
+      const jpgBytes = new Uint8Array(await jpgBlob.arrayBuffer());
+      const embedded = await pdfDoc.embedJpg(jpgBytes);
+      // Fit cleanly onto standard A4 portrait or landscape page (595×842 pt)
+      const isLand = c.width > c.height;
+      const pageW = isLand ? 841.89 : 595.28;
+      const pageH = isLand ? 595.28 : 841.89;
+      const page = pdfDoc.addPage([pageW, pageH]);
+      const margin = 16;
+      const fit = Math.min((pageW - margin * 2) / c.width, (pageH - margin * 2) / c.height);
+      const dw = c.width * fit;
+      const dh = c.height * fit;
+      page.drawImage(embedded, {
+        x: (pageW - dw) * 0.5,
+        y: (pageH - dh) * 0.5,
+        width: dw,
+        height: dh
+      });
+    }
+    const bytes = await pdfDoc.save({ useObjectStreams: true });
+    return new Blob([bytes], { type: 'application/pdf' });
+  }
+
+  if (onStatus) onStatus(`Packing ${pageCount}-page A4 PDF cleanly under ${preset.maxKB} KB...`);
+
+  // Step down resolution once if even low-quality exceeds target bytes (e.g. 6+ dense pages under 200 KB)
+  let bestBlob = await assemblePdf(scannedCanvases, 0.86);
+  if (bestBlob.size > maxBytes) {
+    let lowProbe = await assemblePdf(scannedCanvases, 0.24);
+    if (lowProbe.size > maxBytes && maxEdge > 620) {
+      maxEdge = Math.max(540, Math.round(maxEdge * 0.62));
+      scannedCanvases = imgList.map((im) => renderDocumentScanCanvas(im, preset, maxEdge));
+    }
+    let lo = 0.16;
+    let hi = 0.88;
+    bestBlob = null;
+    for (let step = 0; step < 6; step++) {
+      const mid = (lo + hi) * 0.5;
+      const b = await assemblePdf(scannedCanvases, mid);
+      if (b.size <= maxBytes) {
+        bestBlob = b;
+        lo = mid;
+      } else {
+        hi = mid;
+      }
+    }
+    if (!bestBlob) bestBlob = await assemblePdf(scannedCanvases, 0.14);
+  }
+
+  return {
+    blob: bestBlob,
+    kb: +(bestBlob.size / 1024).toFixed(1),
+    pages: pageCount,
+    previewCanvas: scannedCanvases[0]
+  };
+}
+
 // ==========================================
-// MODE 3: TRUE DSLR f/1.4 OPTICAL BOKEH & STUDIO BACKDROP COMPOSITOR
+// MODE 4: TRUE DSLR f/1.4 OPTICAL BOKEH & STUDIO BACKDROP COMPOSITOR
 // ==========================================
 function makeSoftBlurCanvas(srcCanvas, strength = 14) {
   const w = srcCanvas.width;
   const h = srcCanvas.height;
-  // Cross-browser optical blur (works on both Android Chrome AND iOS Safari)
   const factor = Math.max(4, Math.min(18, Math.round(strength * 0.9)));
   const sw = Math.max(24, Math.round(w / factor));
   const sh = Math.max(24, Math.round(h / factor));
@@ -701,7 +844,6 @@ export function composeDslrStudioCanvas(enhancedCanvas, maskCanvas, modeId) {
     g.addColorStop(1, '#0f0907');
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, w, h);
-    // Soft warm bokeh orbs
     const orbs = [[0.18, 0.25, 0.14], [0.84, 0.22, 0.11], [0.78, 0.65, 0.16], [0.16, 0.72, 0.12]];
     orbs.forEach(([ox, oy, or]) => {
       const og = ctx.createRadialGradient(w * ox, h * oy, 1, w * ox, h * oy, w * or);
@@ -712,7 +854,6 @@ export function composeDslrStudioCanvas(enhancedCanvas, maskCanvas, modeId) {
     });
   }
 
-  // Cut out sharp subject foreground and place seamlessly over the new lens/studio background
   const fg = document.createElement('canvas');
   fg.width = w;
   fg.height = h;
@@ -726,21 +867,64 @@ export function composeDslrStudioCanvas(enhancedCanvas, maskCanvas, modeId) {
 }
 
 // ==========================================
-// STAGE 2: UNIVERSAL PRODUCT STUDIO (ORMBG APACHE-2.0 WORKER + MARKETPLACE STAGES)
+// MODE 5 (FREE MAGNET): NO-CROP WHATSAPP DP & INSTAGRAM FIT
 // ==========================================
-export const PRODUCT_PRESETS = [
-  { id: 'amazon_white',   name: 'Amazon / Flipkart', sub: '1600×1600 • Pure White',   w: 1600, h: 1600, fill: 0.84, bg: 'pure_white',   shadow: true,  format: 'jpeg', badge: 'Amazon/Flipkart 85% Fill ✓' },
-  { id: 'meesho_square',  name: 'Meesho Catalog',    sub: '1200×1200 • Studio Light', w: 1200, h: 1200, fill: 0.82, bg: 'warm_white',   shadow: true,  format: 'jpeg', badge: 'Meesho 1:1 Catalog Ready ✓' },
-  { id: 'luxury_marble',  name: 'White Marble',      sub: '1400×1400 • Soft Stage',   w: 1400, h: 1400, fill: 0.78, bg: 'marble',       shadow: true,  format: 'jpeg', badge: 'Studio Marble Stage ✓' },
-  { id: 'insta_boutique', name: 'Insta Shop (4:5)',  sub: '1200×1500 • Soft Cream',   w: 1200, h: 1500, fill: 0.78, bg: 'cream_peach',  shadow: true,  format: 'jpeg', badge: 'Instagram 4:5 Feed Ready ✓' },
-  { id: 'dark_luxury',    name: 'Dark Luxury',       sub: '1400×1400 • Spotlight',    w: 1400, h: 1400, fill: 0.78, bg: 'dark_luxury',  shadow: true,  format: 'jpeg', badge: 'Dark Studio Spotlight ✓' },
-  { id: 'transparent',    name: 'Transparent PNG',   sub: 'Alpha Cutout • Canva',     w: 1400, h: 1400, fill: 0.88, bg: 'transparent',  shadow: false, format: 'png',  badge: 'Lossless Alpha PNG ✓' }
-];
+export function renderNoCropCanvas(img, preset, fillId = 'blur') {
+  const outW = preset.w;
+  const outH = preset.h;
+  const out = document.createElement('canvas');
+  out.width = outW;
+  out.height = outH;
+  const ctx = out.getContext('2d');
 
+  if (fillId === 'white') {
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(0, 0, outW, outH);
+  } else if (fillId === 'dark') {
+    ctx.fillStyle = '#0B0F19';
+    ctx.fillRect(0, 0, outW, outH);
+  } else {
+    // Cover-crop blurred ambient backdrop
+    const coverScale = Math.max(outW / img.naturalWidth, outH / img.naturalHeight);
+    const cw = Math.round(img.naturalWidth * coverScale);
+    const ch = Math.round(img.naturalHeight * coverScale);
+    const cover = document.createElement('canvas');
+    cover.width = outW;
+    cover.height = outH;
+    cover.getContext('2d').drawImage(img, (outW - cw) * 0.5, (outH - ch) * 0.5, cw, ch);
+    const blurred = makeSoftBlurCanvas(cover, 16);
+    ctx.drawImage(blurred, 0, 0, outW, outH);
+    ctx.fillStyle = 'rgba(0,0,0,0.12)';
+    ctx.fillRect(0, 0, outW, outH);
+  }
+
+  // Fit full original photo cleanly with zero cropping
+  const pad = fillId === 'blur' ? 0 : Math.round(Math.min(outW, outH) * 0.035);
+  const fit = Math.min((outW - pad * 2) / img.naturalWidth, (outH - pad * 2) / img.naturalHeight);
+  const dw = Math.round(img.naturalWidth * fit);
+  const dh = Math.round(img.naturalHeight * fit);
+  const dx = Math.round((outW - dw) * 0.5);
+  const dy = Math.round((outH - dh) * 0.5);
+
+  ctx.save();
+  if (fillId === 'blur') {
+    ctx.shadowColor = 'rgba(0,0,0,0.35)';
+    ctx.shadowBlur = 24;
+  }
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(img, dx, dy, dw, dh);
+  ctx.restore();
+  return out;
+}
+
+// ==========================================
+// MODE 2: UNIVERSAL PRODUCT STUDIO (ORMBG APACHE-2.0 WORKER + MARKETPLACE STAGES)
+// ==========================================
 let productWorker = null;
 let productWorkerJobSeq = 0;
 let cachedProductImg = null;
-let cachedProductCutout = null; // { maskCanvas, bbox, ms }
+let cachedProductCutout = null;
 
 export function clearProductAiCache() {
   cachedProductImg = null;
@@ -757,7 +941,6 @@ function getProductWorker() {
 export async function getProductCutoutMask(img, onStatus) {
   if (cachedProductImg === img && cachedProductCutout) return cachedProductCutout;
 
-  // Prepare crisp <=1024px RGB JPEG blob for fast off-thread inference
   const maxEdge = 1024;
   const scale = Math.min(1, maxEdge / Math.max(img.naturalWidth, img.naturalHeight));
   const sw = Math.max(32, Math.round(img.naturalWidth * scale));
@@ -817,7 +1000,6 @@ export async function getProductCutoutMask(img, onStatus) {
     for (let x = 0; x < mw; x++) {
       const p = row + x;
       const aRaw = alpha[p];
-      // Clean faint background haze while keeping soft anti-aliased edges
       const aClean = aRaw < 16 ? 0 : (aRaw > 240 ? 255 : Math.round(((aRaw - 16) / 224) * 255));
       const o = p * 4;
       d[o] = 255;
@@ -837,12 +1019,7 @@ export async function getProductCutoutMask(img, onStatus) {
   mctx.putImageData(imgData, 0, 0);
 
   const bbox = (solidPx > 40 && maxX > minX && maxY > minY)
-    ? {
-        x: minX / mw,
-        y: minY / mh,
-        w: (maxX - minX + 1) / mw,
-        h: (maxY - minY + 1) / mh
-      }
+    ? { x: minX / mw, y: minY / mh, w: (maxX - minX + 1) / mw, h: (maxY - minY + 1) / mh }
     : { x: 0, y: 0, w: 1, h: 1 };
 
   cachedProductImg = img;
@@ -876,7 +1053,6 @@ function drawProductBackdrop(ctx, w, h, bgType) {
     g.addColorStop(1, '#F3DFCE');
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, w, h);
-    // Subtle studio horizon floor
     const fg = ctx.createLinearGradient(0, h * 0.74, 0, h);
     fg.addColorStop(0, 'rgba(255,255,255,0.28)');
     fg.addColorStop(1, 'rgba(180,140,110,0.12)');
@@ -899,7 +1075,6 @@ function drawProductBackdrop(ctx, w, h, bgType) {
     return;
   }
   if (bgType === 'marble') {
-    // Clean sunlit marble studio wall + veined marble plinth tabletop
     const wall = ctx.createLinearGradient(0, 0, 0, h * 0.72);
     wall.addColorStop(0, '#F8FAFC');
     wall.addColorStop(1, '#E2E8F0');
@@ -913,7 +1088,6 @@ function drawProductBackdrop(ctx, w, h, bgType) {
     ctx.fillStyle = table;
     ctx.fillRect(0, h * 0.70, w, h * 0.30);
 
-    // Subtle organic marble veins on tabletop
     ctx.save();
     ctx.strokeStyle = 'rgba(148,163,184,0.22)';
     ctx.lineWidth = Math.max(2, w * 0.003);
@@ -942,7 +1116,6 @@ export function composeProductStageCanvas(polishedSrcCanvas, cutout, preset) {
   const outW = preset.w;
   const outH = preset.h;
 
-  // Build isolated RGBA cutout of the polished source image
   const srcW = polishedSrcCanvas.width;
   const srcH = polishedSrcCanvas.height;
   const iso = document.createElement('canvas');
@@ -953,7 +1126,6 @@ export function composeProductStageCanvas(polishedSrcCanvas, cutout, preset) {
   ictx.globalCompositeOperation = 'destination-in';
   ictx.drawImage(maskCanvas, 0, 0, srcW, srcH);
 
-  // Crop tightly to subject bounding box
   const sx = Math.max(0, Math.floor(bbox.x * srcW));
   const sy = Math.max(0, Math.floor(bbox.y * srcH));
   const sw = Math.max(1, Math.min(srcW - sx, Math.ceil(bbox.w * srcW)));
@@ -966,7 +1138,6 @@ export function composeProductStageCanvas(polishedSrcCanvas, cutout, preset) {
 
   drawProductBackdrop(ctx, outW, outH, preset.bg);
 
-  // Fit product cleanly at official fill percentage (e.g., 84% for Amazon/Flipkart)
   const maxDrawW = outW * preset.fill;
   const maxDrawH = outH * (preset.shadow ? preset.fill * 0.94 : preset.fill);
   const fit = Math.min(maxDrawW / sw, maxDrawH / sh);
@@ -975,7 +1146,6 @@ export function composeProductStageCanvas(polishedSrcCanvas, cutout, preset) {
   const dx = Math.round((outW - dw) * 0.5);
   const dy = Math.round((outH - dh) * (preset.shadow ? 0.47 : 0.5));
 
-  // Realistic grounded studio contact shadow right beneath product base
   if (preset.shadow) {
     const shCx = outW * 0.5;
     const shCy = dy + dh - Math.max(4, dh * 0.018);
@@ -987,7 +1157,6 @@ export function composeProductStageCanvas(polishedSrcCanvas, cutout, preset) {
     ctx.translate(shCx, shCy);
     ctx.scale(1, shRy / shRx);
 
-    // Wide soft ambient studio shadow
     const amb = ctx.createRadialGradient(0, 0, shRx * 0.08, 0, 0, shRx);
     amb.addColorStop(0, isDark ? 'rgba(0,0,0,0.72)' : 'rgba(15,23,42,0.28)');
     amb.addColorStop(0.55, isDark ? 'rgba(0,0,0,0.34)' : 'rgba(15,23,42,0.11)');
@@ -997,7 +1166,6 @@ export function composeProductStageCanvas(polishedSrcCanvas, cutout, preset) {
     ctx.arc(0, 0, shRx, 0, Math.PI * 2);
     ctx.fill();
 
-    // Tight crisp contact core directly under base
     const core = ctx.createRadialGradient(0, 0, 1, 0, 0, shRx * 0.58);
     core.addColorStop(0, isDark ? 'rgba(0,0,0,0.85)' : 'rgba(15,23,42,0.34)');
     core.addColorStop(1, 'rgba(0,0,0,0)');
