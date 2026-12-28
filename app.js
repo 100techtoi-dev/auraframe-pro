@@ -1607,9 +1607,32 @@ const incomingRef = (params.get('ref') || '').trim().toUpperCase();
 if (incomingRef && /^[A-Z0-9-]{4,24}$/.test(incomingRef)) {
   localStorage.setItem('af_ref_code', incomingRef);
 }
+async function pollCreditsAfterPayment() {
+  const tk = localStorage.getItem('af_token');
+  if (!tk) return;
+  let startCredits = null;
+  for (let i = 0; i < 8; i++) {
+    try {
+      const r = await fetch(`${API_BASE}/api/me`, { headers: { Authorization: `Bearer ${tk}` } });
+      if (r.ok) {
+        const u = await r.json();
+        const cur = Number(u.credits ?? 0);
+        if (startCredits === null) startCredits = cur;
+        if (cur > startCredits || (i >= 1 && cur >= 100)) {
+          toast(`Payment confirmed! Wallet synced: ${cur} credits ready.`);
+          setTimeout(() => window.location.reload(), 900);
+          return;
+        }
+      }
+    } catch {}
+    await new Promise(r => setTimeout(r, 2000));
+  }
+  window.location.reload();
+}
 if (params.get('payment') === 'success') {
   toast('Payment received! Syncing your credits...');
   window.history.replaceState({}, '', window.location.pathname);
+  pollCreditsAfterPayment();
 }
 if (params.get('mode')) {
   applyModePresetDeepLink(params.get('mode'), params.get('preset'), params.get('sheet') || undefined, params.get('stamp') || undefined);

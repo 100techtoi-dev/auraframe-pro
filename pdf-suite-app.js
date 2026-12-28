@@ -762,3 +762,34 @@ if (!sessionStorage.getItem('af_visit_logged')) {
   sessionStorage.setItem('af_visit_logged', '1');
   trackVisitEvent('page_view', `w2:${CFG.tool}`);
 }
+
+/* afPaymentSyncV22 */
+(async () => {
+  const p = new URLSearchParams(window.location.search);
+  if (p.get('payment') !== 'success') return;
+  window.history.replaceState({}, '', window.location.pathname);
+  const bar = document.createElement('div');
+  bar.style.cssText = 'position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:#16a34a;color:#fff;padding:12px 18px;border-radius:10px;font:600 14px system-ui;z-index:99999;box-shadow:0 8px 24px rgba(0,0,0,.35)';
+  bar.textContent = 'Payment received! Syncing your credits...';
+  document.body.appendChild(bar);
+  const tk = localStorage.getItem('af_token');
+  if (!tk) { setTimeout(() => bar.remove(), 4000); return; }
+  let start = null;
+  for (let i = 0; i < 8; i++) {
+    try {
+      const r = await fetch('https://auraframe-pro-api-production.up.railway.app/api/me', { headers: { Authorization: `Bearer ${tk}` } });
+      if (r.ok) {
+        const u = await r.json();
+        const cur = Number(u.credits ?? 0);
+        if (start === null) start = cur;
+        if (cur > start || (i >= 1 && cur >= 100)) {
+          bar.textContent = `Credits added! Balance: ${cur} credits ready.`;
+          setTimeout(() => window.location.reload(), 900);
+          return;
+        }
+      }
+    } catch {}
+    await new Promise(r => setTimeout(r, 2000));
+  }
+  window.location.reload();
+})();
