@@ -1,3 +1,4 @@
+import { GLOBAL_EXTRA_PRESETS } from './global-presets.mjs';
 // AuraFrame Pro — On-Device Browser AI Studio (v14)
 // MediaPipe Vision + ORMBG Product Worker + Exact-KB JPEG/PDF Packer + Flatbed Scanner + Free No-Crop
 
@@ -21,13 +22,17 @@ export const PASSPORT_PRESETS = [
   { id: 'us_oci',      name: 'US / OCI Visa',   sub: '2×2 inch • 600×600',      type: 'photo', w: 600, h: 600, minKB: 25, maxKB: 240, headRatio: 0.62, eyeLine: 0.43, sheetCols: 3, sheetRows: 2, sheetCellW: 560, sheetCellH: 560, sheetLabel: '6 Photos (4×6" Sheet)' },
   { id: 'gate',        name: 'GATE Exam',       sub: '480×640 • 5–200 KB',      type: 'photo', w: 480, h: 640, minKB: 15, maxKB: 200, headRatio: 0.70, eyeLine: 0.42, sheetCols: 4, sheetRows: 2, sheetCellW: 400, sheetCellH: 533, sheetLabel: '8 Photos (4×6" Sheet)' },
   { id: 'pan_card',    name: 'PAN Card',        sub: '213×213 • 10–50 KB',      type: 'photo', w: 213, h: 213, minKB: 12, maxKB: 50,  headRatio: 0.68, eyeLine: 0.43, sheetCols: 3, sheetRows: 2, sheetCellW: 540, sheetCellH: 540, sheetLabel: '6 Photos (4×6" Sheet)' },
-  { id: 'signature',   name: 'SSC / Exam Sign', sub: '140×60 • 10–20 KB Ink',   type: 'signature', w: 140, h: 60, minKB: 10, maxKB: 20 }
+  { id: 'signature',   name: 'SSC / Exam Sign', sub: '140×60 • 10–20 KB Ink',   type: 'signature', w: 140, h: 60, minKB: 10, maxKB: 20, dpi: 200 },
+  ...GLOBAL_EXTRA_PRESETS
 ];
 
 export const PASSPORT_BGS = [
-  { id: 'white', label: 'Pure White', hex: '#FFFFFF' },
-  { id: 'blue',  label: 'Passport Blue', hex: '#DBEAFE' },
-  { id: 'gray',  label: 'Studio Gray', hex: '#E5E7EB' }
+  { id: 'white',      label: 'Pure White',     hex: '#FFFFFF' },
+  { id: 'light_grey', label: 'UK/EU Grey',     hex: '#E5E7EB' },
+  { id: 'cream',      label: 'Cream',          hex: '#F5F3EE' },
+  { id: 'blue',       label: 'Light Blue',     hex: '#DBEAFE' },
+  { id: 'id_red',     label: 'Red (ID/CPNS)',  hex: '#DC2626' },
+  { id: 'id_blue',    label: 'Royal Blue',     hex: '#2563EB' }
 ];
 
 export const DOC_PRESETS = [
@@ -307,6 +312,44 @@ function canvasToJpegBlob(canvas, quality) {
   });
 }
 
+
+export async function stampJpegDpi(blob, dpi = 300) {
+  const d = Math.round(Number(dpi) || 0);
+  if (!blob || d < 72 || d > 2400 || blob.type !== 'image/jpeg') return blob;
+  const buf = new Uint8Array(await blob.arrayBuffer());
+  if (buf.length < 4 || buf[0] !== 0xff || buf[1] !== 0xd8) return blob;
+
+  // Patch existing JFIF APP0 header in-place (0 bytes added)
+  if (
+    buf.length >= 20 &&
+    buf[2] === 0xff && buf[3] === 0xe0 &&
+    buf[6] === 0x4a && buf[7] === 0x46 && buf[8] === 0x49 && buf[9] === 0x46 && buf[10] === 0x00
+  ) {
+    const out = new Uint8Array(buf);
+    out[13] = 1; // units: dots per inch
+    out[14] = (d >> 8) & 0xff;
+    out[15] = d & 0xff;
+    out[16] = (d >> 8) & 0xff;
+    out[17] = d & 0xff;
+    return new Blob([out], { type: 'image/jpeg' });
+  }
+
+  // Otherwise insert a standards-compliant 18-byte JFIF APP0 right after SOI
+  const app0 = new Uint8Array([
+    0xff, 0xe0, 0x00, 0x10,
+    0x4a, 0x46, 0x49, 0x46, 0x00,
+    0x01, 0x01, 0x01,
+    (d >> 8) & 0xff, d & 0xff,
+    (d >> 8) & 0xff, d & 0xff,
+    0x00, 0x00
+  ]);
+  const out = new Uint8Array(buf.length + app0.length);
+  out.set(buf.subarray(0, 2), 0);
+  out.set(app0, 2);
+  out.set(buf.subarray(2), 2 + app0.length);
+  return new Blob([out], { type: 'image/jpeg' });
+}
+
 async function padJpegToMinBytes(blob, targetBytes) {
   const buf = new Uint8Array(await blob.arrayBuffer());
   if (buf.length < 4 || buf[0] !== 0xff || buf[1] !== 0xd8 || buf.length >= targetBytes) {
@@ -329,20 +372,26 @@ async function padJpegToMinBytes(blob, targetBytes) {
   }
   const extraLen = segments.reduce((a, s) => a + s.length, 0);
   const out = new Uint8Array(buf.length + extraLen);
-  out.set(buf.subarray(0, 2), 0);
-  let offset = 2;
-  for (const s of segments) {
-    out.set(s, offset);
-    offset += s.length;
+  let insertAt = 2;
+  if (buf.length >= 6 && buf[2] === 0xff && buf[3] === 0xe0) {
+    const app0Len = (buf[4] << 8) | buf[5];
+    if (2 + 2 + app0Len <= buf.length) insertAt = 2 + 2 + app0Len;
   }
-  out.set(buf.subarray(2), offset);
+  out.set(buf.subarray(0, insertAt), 0);
+  let offset = insertAt;
+  for (const seg of segments) {
+    out.set(seg, offset);
+    offset += seg.length;
+  }
+  out.set(buf.subarray(insertAt), offset);
   return new Blob([out], { type: 'image/jpeg' });
 }
 
-export async function exportExactKBBlob(canvas, { minKB = 0, maxKB = 0, quality = 0.95 } = {}) {
+export async function exportExactKBBlob(canvas, { minKB = 0, maxKB = 0, quality = 0.95, dpi = 300 } = {}) {
   if (!maxKB && !minKB) {
-    const blob = await canvasToJpegBlob(canvas, quality);
-    return { blob, kb: +(blob.size / 1024).toFixed(1), quality, padded: false };
+    let blob = await canvasToJpegBlob(canvas, quality);
+    if (dpi) blob = await stampJpegDpi(blob, dpi);
+    return { blob, kb: +(blob.size / 1024).toFixed(1), quality, dpi: dpi || 0, padded: false };
   }
 
   const maxBytes = maxKB ? maxKB * 1024 : Infinity;
@@ -372,6 +421,7 @@ export async function exportExactKBBlob(canvas, { minKB = 0, maxKB = 0, quality 
     }
   }
 
+  if (dpi) bestBlob = await stampJpegDpi(bestBlob, dpi);
   let padded = false;
   if (minBytes > 0 && bestBlob.size < minBytes) {
     const targetBytes = maxKB
@@ -387,6 +437,7 @@ export async function exportExactKBBlob(canvas, { minKB = 0, maxKB = 0, quality 
     blob: bestBlob,
     kb: +(bestBlob.size / 1024).toFixed(1),
     quality: +bestQ.toFixed(2),
+    dpi: dpi || 0,
     padded
   };
 }
@@ -1182,12 +1233,12 @@ export function composeProductStageCanvas(polishedSrcCanvas, cutout, preset) {
   return out;
 }
 
-export async function exportCanvasBlob(canvas, { format = 'jpeg', minKB = 0, maxKB = 0, quality = 0.96 } = {}) {
+export async function exportCanvasBlob(canvas, { format = 'jpeg', minKB = 0, maxKB = 0, quality = 0.96, dpi = 300 } = {}) {
   if (format === 'png') {
     const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
     return { blob, kb: +(blob.size / 1024).toFixed(1), ext: 'png' };
   }
-  const packed = await exportExactKBBlob(canvas, { minKB, maxKB, quality });
+  const packed = await exportExactKBBlob(canvas, { minKB, maxKB, quality, dpi });
   return { ...packed, ext: 'jpg' };
 }
 
@@ -1272,17 +1323,20 @@ export async function exportDecimalKBBlob(canvas, opts = {}) {
   const minPossible = Boolean(opts.minPossible);
   const autoScale = Boolean(opts.autoScale);
   const targetKB = Number(opts.targetKB) > 0 ? Math.max(0.1, Number(opts.targetKB)) : 0;
+  const dpi = Number(opts.dpi) || 0;
 
   let workCanvas = canvas;
 
   // Minimum-to-Minimum mode: absolute smallest valid file size at requested dimensions
   if (minPossible) {
     const res = await encodeCanvasMime(workCanvas, mime, 0.01);
+    const finalBlob = (dpi && res.mime === 'image/jpeg') ? await stampJpegDpi(res.blob, dpi) : res.blob;
     const ext = res.mime === 'image/webp' ? 'webp' : 'jpg';
     return {
-      blob: res.blob,
-      bytes: res.blob.size,
-      kb: +(res.blob.size / 1024).toFixed(2),
+      blob: finalBlob,
+      bytes: finalBlob.size,
+      kb: +(finalBlob.size / 1024).toFixed(2),
+      dpi: res.mime === 'image/jpeg' ? dpi : 0,
       width: workCanvas.width,
       height: workCanvas.height,
       ext,
@@ -1295,11 +1349,13 @@ export async function exportDecimalKBBlob(canvas, opts = {}) {
   // No KB cap -> clean HD export
   if (!targetKB) {
     const res = await encodeCanvasMime(workCanvas, mime, 0.94);
+    const finalBlob = (dpi && res.mime === 'image/jpeg') ? await stampJpegDpi(res.blob, dpi) : res.blob;
     const ext = res.mime === 'image/webp' ? 'webp' : 'jpg';
     return {
-      blob: res.blob,
-      bytes: res.blob.size,
-      kb: +(res.blob.size / 1024).toFixed(2),
+      blob: finalBlob,
+      bytes: finalBlob.size,
+      kb: +(finalBlob.size / 1024).toFixed(2),
+      dpi: res.mime === 'image/jpeg' ? dpi : 0,
       width: workCanvas.width,
       height: workCanvas.height,
       ext,
@@ -1348,11 +1404,13 @@ export async function exportDecimalKBBlob(canvas, opts = {}) {
     }
   }
 
+  const finalBlob = (dpi && bestRes.mime === 'image/jpeg') ? await stampJpegDpi(bestRes.blob, dpi) : bestRes.blob;
   const ext = bestRes.mime === 'image/webp' ? 'webp' : 'jpg';
   return {
-    blob: bestRes.blob,
-    bytes: bestRes.blob.size,
-    kb: +(bestRes.blob.size / 1024).toFixed(2),
+    blob: finalBlob,
+    bytes: finalBlob.size,
+    kb: +(finalBlob.size / 1024).toFixed(2),
+    dpi: bestRes.mime === 'image/jpeg' ? dpi : 0,
     width: workCanvas.width,
     height: workCanvas.height,
     ext,

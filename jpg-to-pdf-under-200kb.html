@@ -94,6 +94,7 @@
         <!-- Mode 1: Passport & Exam -->
         <div id="passportBar" class="mode-panel">
           <div class="panel-label">1. Choose Official Portal Preset</div>
+          <input id="passportSearchInput" class="preset-search" type="search" placeholder="Search 35+ countries & portals (e.g. UK, US, Canada, PAN, OJAS, Japan, France)..." />
           <div id="passportPresetGrid" class="preset-grid"></div>
           <div id="passportExtraRow" class="extra-row">
             <div class="bg-picks" id="passportBgPicks"></div>
@@ -148,6 +149,15 @@
               <select id="customFormatSelect">
                 <option value="jpeg">JPG (Universal)</option>
                 <option value="webp">WebP (Smallest KB)</option>
+              </select>
+            </div>
+            <div class="field-box">
+              <label for="customDpiSelect">JPEG DPI Metadata</label>
+              <select id="customDpiSelect">
+                <option value="300">300 DPI (Passport / UTI PAN)</option>
+                <option value="200">200 DPI (NSDL / Exam)</option>
+                <option value="600">600 DPI (UTI Sign / Print)</option>
+                <option value="0">Default (96 DPI)</option>
               </select>
             </div>
           </div>
@@ -316,16 +326,18 @@
       <h2 style="margin:0 0 4px; font-size:16px">More Private On-Device Browser Tools</h2>
       <div class="sub">Zero cloud uploads • Runs locally on your phone or PC</div>
       <div class="hub-links">
+        <a class="hub-link" style="border-color:var(--accent,#a78bfa)" href="./tools.html">Browse All 41 Global &amp; Portal Tools →</a>
+        <a class="hub-link" href="./whatsapp-dp-no-crop.html">WhatsApp DP No-Crop (Free)</a>
+        <a class="hub-link" href="./instagram-no-crop.html">Instagram No-Crop (Free)</a>
+        <a class="hub-link" href="./custom-photo-crop-kb.html">Manual Crop &amp; 0.1 KB Size</a>
+        <a class="hub-link" href="./bulk-photo-resizer-zip.html">Bulk Batch ZIP (Up to 25)</a>
+        <a class="hub-link" href="./change-image-dpi-200-300-600.html">DPI Converter (200/300/600)</a>
         <a class="hub-link" href="./index.html">All-in-One Studio</a>
         <a class="hub-link" href="./upsc-photo-date-resize.html">UPSC Photo + Date</a>
         <a class="hub-link" href="./psc-photo-resize.html">State PSC / WBPSC</a>
         <a class="hub-link" href="./ojas-15kb-photo-signature.html">OJAS 10–15 KB</a>
         <a class="hub-link" href="./voter-id-photo-resize.html">Voter ID Form 6</a>
         <a class="hub-link" href="./indian-passport-8-photo-sheet.html">Passport 8-Photo Sheet</a>
-        <a class="hub-link" href="./whatsapp-dp-no-crop.html">WhatsApp DP No-Crop (Free)</a>
-        <a class="hub-link" href="./instagram-no-crop.html">Instagram No-Crop (Free)</a>
-        <a class="hub-link" href="./custom-photo-crop-kb.html">Manual Crop &amp; 0.1 KB Size</a>
-        <a class="hub-link" href="./bulk-photo-resizer-zip.html">Bulk Batch ZIP (Up to 25)</a>
       </div>
     </section>
   </main>
@@ -347,6 +359,7 @@
   <footer>
     AuraFrame Pro • Zero-Upload Browser AI Engine • Payments secured by Dodo Payments
     <div style="margin-top:8px; display:flex; gap:14px; justify-content:center; flex-wrap:wrap">
+      <a href="./tools.html" style="color:var(--muted)">All Tools Directory</a>
       <a href="./privacy.html" style="color:var(--muted)">Privacy Policy</a>
       <a href="./terms.html" style="color:var(--muted)">Terms of Service</a>
       <a href="./refund.html" style="color:var(--muted)">Refund Policy</a>

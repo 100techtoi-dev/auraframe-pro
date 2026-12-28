@@ -49,6 +49,7 @@ let deferredInstall = null;
 // Active studio state
 let activeMode = 'passport'; // 'passport' | 'scanner' | 'custom' | 'product' | 'studio' | 'nocrop'
 let selectedPassportId = 'in_passport';
+let presetSearchTerm = '';
 let selectedPassportBg = '#FFFFFF';
 let makePrintSheet = false;
 let stampEnabled = false;
@@ -71,7 +72,8 @@ const customState = {
   panX: 0,
   panY: 0,
   rotateDeg: 0,
-  bgHex: '#FFFFFF'
+  bgHex: '#FFFFFF',
+  dpi: 300
 };
 
 let loadedImg = null;
@@ -175,6 +177,7 @@ function syncCustomInputsFromState() {
   $('customKBInput').value = customState.minPossible ? '' : customState.targetKB;
   $('customKBInput').disabled = customState.minPossible;
   $('customFormatSelect').value = customState.format;
+  if ($('customDpiSelect')) $('customDpiSelect').value = String(customState.dpi || 0);
   $('customMinToggle').checked = customState.minPossible;
   $('customAutoScaleToggle').checked = customState.autoScale;
   $('cropZoomSlider').value = String(customState.zoom);
@@ -188,7 +191,11 @@ function syncCustomInputsFromState() {
 }
 
 function renderModeControls() {
-  $('passportPresetGrid').innerHTML = PASSPORT_PRESETS.map((p) => `
+  const q = presetSearchTerm.trim().toLowerCase();
+  const visiblePassports = PASSPORT_PRESETS.filter((p) =>
+    !q || p.id === selectedPassportId || p.name.toLowerCase().includes(q) || p.sub.toLowerCase().includes(q)
+  );
+  $('passportPresetGrid').innerHTML = visiblePassports.map((p) => `
     <button class="preset-btn ${p.id === selectedPassportId ? 'active' : ''}" data-pid="${p.id}" type="button">
       <strong>${p.name}</strong>
       <span>${p.sub}</span>
@@ -277,6 +284,8 @@ function renderModeControls() {
   $('passportPresetGrid').querySelectorAll('.preset-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
       selectedPassportId = btn.dataset.pid;
+      const picked = PASSPORT_PRESETS.find((p) => p.id === selectedPassportId);
+      if (picked?.defaultBg) selectedPassportBg = picked.defaultBg;
       renderModeControls();
       if (loadedImg) runActiveMode();
     });
@@ -508,6 +517,18 @@ if ($('customWInput')) {
     customState.targetKB = e.target.value.trim();
     scheduleCustomRun(false);
   });
+  if ($('passportSearchInput')) {
+    $('passportSearchInput').addEventListener('input', (e) => {
+      presetSearchTerm = e.target.value || '';
+      renderModeControls();
+    });
+  }
+  if ($('customDpiSelect')) {
+    $('customDpiSelect').addEventListener('change', (e) => {
+      customState.dpi = Number(e.target.value) || 0;
+      if (loadedImg && activeMode === 'custom') runActiveMode();
+    });
+  }
   $('customFormatSelect').addEventListener('change', (e) => {
     customState.format = e.target.value;
     if (loadedImg && activeMode === 'custom') runActiveMode();
@@ -659,7 +680,7 @@ async function runPassportMode(jobId) {
   if (preset.type === 'signature') {
     setAiStatus('Cleaning paper shadow & extracting pure black ink...');
     const cleanSig = renderSignatureCanvas(loadedImg, preset);
-    const packed = await exportExactKBBlob(cleanSig, { minKB: preset.minKB, maxKB: preset.maxKB });
+    const packed = await exportExactKBBlob(cleanSig, { minKB: preset.minKB, maxKB: preset.maxKB, dpi: preset.dpi || 300 });
     if (jobId !== renderJobSeq) return;
 
     latestCleanCanvas = cleanSig;
@@ -667,6 +688,7 @@ async function runPassportMode(jobId) {
       filename: `AuraFramePro-${preset.id}-${preset.w}x${preset.h}.jpg`,
       minKB: preset.minKB,
       maxKB: preset.maxKB,
+      dpi: preset.dpi || 300,
       format: 'jpeg',
       free: false,
       kb: packed.kb,
@@ -681,6 +703,7 @@ async function runPassportMode(jobId) {
       'Pure White Paper ✓',
       'Crisp Black Ink ✓',
       `Exact ${preset.w}×${preset.h} px ✓`,
+      `True ${preset.dpi || 300} DPI ✓`,
       `Size: ${packed.kb} KB (${preset.minKB}–${preset.maxKB} KB) ✓`
     ];
     compEl.style.display = 'flex';
@@ -713,8 +736,8 @@ async function runPassportMode(jobId) {
   const cleanOut = composePassportCanvas(studioPolished, maskCanvas, geom, preset, selectedPassportBg, makePrintSheet, stamp);
 
   const sizeOpts = makePrintSheet
-    ? { minKB: 0, maxKB: 0, quality: 0.96 }
-    : { minKB: preset.minKB, maxKB: preset.maxKB };
+    ? { minKB: 0, maxKB: 0, quality: 0.96, dpi: 300 }
+    : { minKB: preset.minKB, maxKB: preset.maxKB, dpi: preset.dpi || 300 };
   const packed = await exportExactKBBlob(cleanOut, sizeOpts);
   if (jobId !== renderJobSeq) return;
 
@@ -725,6 +748,7 @@ async function runPassportMode(jobId) {
       : `AuraFramePro-${preset.id}-${preset.w}x${preset.h}.jpg`,
     minKB: sizeOpts.minKB,
     maxKB: sizeOpts.maxKB,
+    dpi: sizeOpts.dpi || 300,
     format: 'jpeg',
     free: false,
     kb: packed.kb,
@@ -746,6 +770,7 @@ async function runPassportMode(jobId) {
     makePrintSheet
       ? `${(preset.sheetCols || 4) * (preset.sheetRows || 2)} Photos • 4×6" 300 DPI ✓`
       : `Exact ${preset.w}×${preset.h} px ✓`,
+    `True ${sizeOpts.dpi || 300} DPI ✓`,
     makePrintSheet
       ? `Print-Ready ${packed.kb} KB ✓`
       : `Size: ${packed.kb} KB (${preset.minKB}–${preset.maxKB} KB) ✓`
@@ -771,7 +796,8 @@ async function runCustomCropMode(jobId) {
     targetKB: customState.targetKB,
     minPossible: customState.minPossible,
     autoScale: customState.autoScale,
-    format: customState.format
+    format: customState.format,
+    dpi: customState.dpi
   });
   if (jobId !== renderJobSeq) return;
 
@@ -802,7 +828,7 @@ async function runCustomCropMode(jobId) {
   const badges = [
     { txt: packed.scaled ? `Auto-Scaled ${packed.width}×${packed.height} px ✓` : `Exact ${packed.width}×${packed.height} px ✓`, warn: false },
     { txt: sizeTag, warn: Boolean(customState.targetKB && !packed.hitTarget) },
-    { txt: `Format: ${packed.ext.toUpperCase()} ✓`, warn: false },
+    { txt: packed.dpi ? `True ${packed.dpi} DPI ${packed.ext.toUpperCase()} ✓` : `Format: ${packed.ext.toUpperCase()} ✓`, warn: false },
     { txt: '100% On-Device ✓', warn: false }
   ];
   $('complianceRow').style.display = 'flex';
@@ -1288,7 +1314,7 @@ async function processSingleImageForBatch(img, index) {
   const preset = PASSPORT_PRESETS.find((p) => p.id === selectedPassportId) || PASSPORT_PRESETS[0];
   if (preset.type === 'signature') {
     const sig = renderSignatureCanvas(img, preset);
-    const packed = await exportExactKBBlob(sig, { minKB: preset.minKB, maxKB: preset.maxKB });
+    const packed = await exportExactKBBlob(sig, { minKB: preset.minKB, maxKB: preset.maxKB, dpi: preset.dpi || 300 });
     return { name: `${pad}-${preset.id}-${packed.kb}KB.jpg`, blob: packed.blob };
   }
   const [mask, geom] = await Promise.all([
@@ -1305,7 +1331,7 @@ async function processSingleImageForBatch(img, index) {
   const baseProf = generatePsychologyProfile(stats, 0);
   const polished = renderProcessedCanvas(img, baseProf, { maxEdge: 1400, watermark: false });
   const out = composePassportCanvas(polished, mask, geom, preset, selectedPassportBg, makePrintSheet, stamp);
-  const sizeOpts = makePrintSheet ? { minKB: 0, maxKB: 0, quality: 0.96 } : { minKB: preset.minKB, maxKB: preset.maxKB };
+  const sizeOpts = makePrintSheet ? { minKB: 0, maxKB: 0, quality: 0.96, dpi: 300 } : { minKB: preset.minKB, maxKB: preset.maxKB, dpi: preset.dpi || 300 };
   const packed = await exportExactKBBlob(out, sizeOpts);
   return { name: `${pad}-${preset.id}${makePrintSheet ? '-4x6sheet' : ''}-${packed.kb}KB.jpg`, blob: packed.blob };
 }
@@ -1503,6 +1529,7 @@ $('downloadBtn').addEventListener('click', async () => {
       format: latestExportMeta.format || 'jpeg',
       minKB: latestExportMeta.minKB || 0,
       maxKB: latestExportMeta.maxKB || 0,
+      dpi: latestExportMeta.dpi || 300,
       quality: 0.96
     });
 
@@ -1545,7 +1572,7 @@ if (shareBtn) {
   });
 }
 
-function applyModePresetDeepLink(mode, preset, sheetFlag, stampFlag) {
+function applyModePresetDeepLink(mode, preset, sheetFlag, stampFlag, bgHex, dpiVal) {
   if (['passport', 'product', 'scanner', 'custom', 'studio', 'nocrop'].includes(mode)) activeMode = mode;
   if (mode === 'passport' && preset && PASSPORT_PRESETS.some((p) => p.id === preset)) selectedPassportId = preset;
   if (mode === 'product' && preset && PRODUCT_PRESETS.some((p) => p.id === preset)) selectedProductId = preset;
@@ -1554,6 +1581,12 @@ function applyModePresetDeepLink(mode, preset, sheetFlag, stampFlag) {
   if (mode === 'nocrop' && preset && NOCROP_PRESETS.some((n) => n.id === preset)) selectedNoCropId = preset;
   if (sheetFlag !== undefined) makePrintSheet = sheetFlag === '1' || sheetFlag === true;
   if (stampFlag !== undefined) stampEnabled = stampFlag === '1' || stampFlag === true;
+  if (bgHex) selectedPassportBg = bgHex;
+  else if (mode === 'passport' && preset) {
+    const pp = PASSPORT_PRESETS.find((x) => x.id === preset);
+    if (pp?.defaultBg) selectedPassportBg = pp.defaultBg;
+  }
+  if (dpiVal) customState.dpi = Number(dpiVal) || 300;
   renderModeControls();
   updateModeChrome();
   if (loadedImg) runActiveMode();
@@ -1581,7 +1614,7 @@ if (params.get('payment') === 'success') {
 if (params.get('mode')) {
   applyModePresetDeepLink(params.get('mode'), params.get('preset'), params.get('sheet') || undefined, params.get('stamp') || undefined);
 } else if (pageCfg?.mode) {
-  applyModePresetDeepLink(pageCfg.mode, pageCfg.preset, pageCfg.sheet, pageCfg.stamp);
+  applyModePresetDeepLink(pageCfg.mode, pageCfg.preset, pageCfg.sheet, pageCfg.stamp, pageCfg.bg, pageCfg.dpi);
 } else {
   renderModeControls();
   updateModeChrome();
