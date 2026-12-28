@@ -1,16 +1,28 @@
-const CACHE = 'auraframe-pro-v26';
+const CACHE = 'auraframe-pro-v27-pure';
 const ASSETS = [
   './',
-  './index.html',
   './styles.css',
+  './aura-bus.js',
+  './aura-wasm.js',
+  './aura-zip.js',
+  './aura-pdf.js',
+  './aura-vision.js',
+  './global-presets.mjs',
   './engine.js',
+  './ai-studio.js',
   './app.js',
+  './pdf-privacy-engine.js',
+  './pdf-suite-app.js',
   './manifest.webmanifest',
   './icon.svg'
 ];
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS)));
+  e.waitUntil(
+    caches.open(CACHE).then((c) =>
+      Promise.allSettled(ASSETS.map((url) => c.add(url)))
+    )
+  );
   self.skipWaiting();
 });
 
@@ -29,8 +41,10 @@ self.addEventListener('fetch', (e) => {
   e.respondWith(
     fetch(e.request)
       .then((res) => {
-        const clone = res.clone();
-        caches.open(CACHE).then((c) => c.put(e.request, clone));
+        if (res && res.ok && res.type === 'basic') {
+          const clone = res.clone();
+          caches.open(CACHE).then((c) => c.put(e.request, clone));
+        }
         return res;
       })
       .catch(() => caches.match(e.request))

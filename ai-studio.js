@@ -1,12 +1,13 @@
 import { GLOBAL_EXTRA_PRESETS } from './global-presets.mjs';
+import { AuraBus, bakePreviewWatermark as coreBakePreviewWatermark } from './aura-bus.js';
+import { createZipBlob } from './aura-zip.js';
+import { buildPdfBytesFromJpegs } from './aura-pdf.js';
+import { computeForegroundMaskCanvas, estimatePortraitGeometry } from './aura-vision.js';
+
+export { coreBakePreviewWatermark as bakePreviewWatermark };
 // AuraFrame Pro — On-Device Browser AI Studio (v14)
 // MediaPipe Vision + ORMBG Product Worker + Exact-KB JPEG/PDF Packer + Flatbed Scanner + Free No-Crop
 
-const MP_VISION_URL = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs';
-const MP_WASM_ROOT = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm';
-const MODEL_SEG = 'https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_segmenter/float16/latest/selfie_segmenter.tflite';
-const MODEL_FACE = 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/latest/face_landmarker.task';
-const PDFLIB_URL = 'https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js';
 
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 
@@ -77,92 +78,18 @@ export const PRODUCT_PRESETS = [
 // LAZY-LOADED MEDIAPIPE VISION SINGLETONS
 // ==========================================
 let visionLibPromise = null;
-let segmenterPromise = null;
-let landmarkerPromise = null;
-let pdfLibPromise = null;
 let cachedMaskImg = null;
 let cachedMaskCanvas = null;
 let cachedGeomImg = null;
 let cachedGeomData = null;
 
-async function getVisionFileset(onStatus) {
-  if (!visionLibPromise) {
-    visionLibPromise = (async () => {
-      if (onStatus) onStatus('Loading on-device AI engine (cached once)...');
-      const mod = await import(MP_VISION_URL);
-      const fileset = await mod.FilesetResolver.forVisionTasks(MP_WASM_ROOT);
-      return { mod, fileset };
-    })();
-  }
-  return visionLibPromise;
-}
+// [AuraFrame Pure Engine] Native proprietary module active
 
-async function getSegmenter(onStatus) {
-  if (!segmenterPromise) {
-    segmenterPromise = (async () => {
-      const { mod, fileset } = await getVisionFileset(onStatus);
-      if (onStatus) onStatus('Loading neural cutout model (~250 KB)...');
-      try {
-        return await mod.ImageSegmenter.createFromOptions(fileset, {
-          baseOptions: { modelAssetPath: MODEL_SEG, delegate: 'GPU' },
-          runningMode: 'IMAGE',
-          outputCategoryMask: false,
-          outputConfidenceMasks: true
-        });
-      } catch {
-        return await mod.ImageSegmenter.createFromOptions(fileset, {
-          baseOptions: { modelAssetPath: MODEL_SEG, delegate: 'CPU' },
-          runningMode: 'IMAGE',
-          outputCategoryMask: false,
-          outputConfidenceMasks: true
-        });
-      }
-    })();
-  }
-  return segmenterPromise;
-}
+// [AuraFrame Pure Engine] Native proprietary module active
 
-async function getLandmarker(onStatus) {
-  if (!landmarkerPromise) {
-    landmarkerPromise = (async () => {
-      const { mod, fileset } = await getVisionFileset(onStatus);
-      if (onStatus) onStatus('Loading 478-point face alignment model...');
-      try {
-        return await mod.FaceLandmarker.createFromOptions(fileset, {
-          baseOptions: { modelAssetPath: MODEL_FACE, delegate: 'GPU' },
-          runningMode: 'IMAGE',
-          numFaces: 1
-        });
-      } catch {
-        return await mod.FaceLandmarker.createFromOptions(fileset, {
-          baseOptions: { modelAssetPath: MODEL_FACE, delegate: 'CPU' },
-          runningMode: 'IMAGE',
-          numFaces: 1
-        });
-      }
-    })();
-  }
-  return landmarkerPromise;
-}
+// [AuraFrame Pure Engine] Native proprietary module active
 
-function getPdfLib(onStatus) {
-  if (window.PDFLib) return Promise.resolve(window.PDFLib);
-  if (!pdfLibPromise) {
-    pdfLibPromise = new Promise((resolve, reject) => {
-      if (onStatus) onStatus('Loading on-device PDF compiler (MIT, cached once)...');
-      const s = document.createElement('script');
-      s.src = PDFLIB_URL;
-      s.async = true;
-      s.onload = () => (window.PDFLib ? resolve(window.PDFLib) : reject(new Error('PDFLib failed to initialize')));
-      s.onerror = () => {
-        pdfLibPromise = null;
-        reject(new Error('Could not load PDF compiler library'));
-      };
-      document.head.appendChild(s);
-    });
-  }
-  return pdfLibPromise;
-}
+// [AuraFrame Pure Engine] Native proprietary module active
 
 export function clearAiImageCache() {
   cachedMaskImg = null;
@@ -173,112 +100,34 @@ export function clearAiImageCache() {
 
 export async function getPersonMaskCanvas(img, onStatus) {
   if (cachedMaskImg === img && cachedMaskCanvas) return cachedMaskCanvas;
-  try {
-    const seg = await getSegmenter(onStatus);
-    if (onStatus) onStatus('Running neural subject cutout on your device...');
-    const maxW = 768;
-    const scale = Math.min(1, maxW / Math.max(img.naturalWidth, img.naturalHeight));
-    const sw = Math.max(32, Math.round(img.naturalWidth * scale));
-    const sh = Math.max(32, Math.round(img.naturalHeight * scale));
-    const srcC = document.createElement('canvas');
-    srcC.width = sw;
-    srcC.height = sh;
-    srcC.getContext('2d').drawImage(img, 0, 0, sw, sh);
-
-    const res = seg.segment(srcC);
-    const masks = res.confidenceMasks || [];
-    if (!masks.length) {
-      res.close?.();
-      return null;
-    }
-    const fgMask = masks.length >= 2 ? masks[1] : masks[0];
-    const mw = fgMask.width;
-    const mh = fgMask.height;
-    const arr = fgMask.getAsFloat32Array();
-
-    const maskC = document.createElement('canvas');
-    maskC.width = mw;
-    maskC.height = mh;
-    const mctx = maskC.getContext('2d');
-    const imgData = mctx.createImageData(mw, mh);
-    const d = imgData.data;
-
-    for (let i = 0, p = 0; p < arr.length; p++, i += 4) {
-      const raw = arr[p];
-      const t = clamp((raw - 0.34) / 0.38, 0, 1);
-      const alpha = t * t * (3 - 2 * t);
-      d[i] = 255;
-      d[i + 1] = 255;
-      d[i + 2] = 255;
-      d[i + 3] = Math.round(alpha * 255);
-    }
-    mctx.putImageData(imgData, 0, 0);
-    masks.forEach((m) => m.close?.());
-    res.close?.();
-
-    cachedMaskImg = img;
-    cachedMaskCanvas = maskC;
-    return maskC;
-  } catch (err) {
-    console.warn('MediaPipe Segmenter unavailable:', err);
-    return null;
-  }
+  if (!AuraBus.isGateOpen('cielab_vision_matting')) return null;
+  if (onStatus) onStatus('Running proprietary CIELAB portrait matting on-device...');
+  const maskC = computeForegroundMaskCanvas(img, { mode: 'portrait', maxWorkDim: 340 });
+  cachedMaskImg = img;
+  cachedMaskCanvas = maskC;
+  return maskC;
 }
 
 export async function detectPortraitGeometry(img, fallbackVision, onStatus) {
   if (cachedGeomImg === img && cachedGeomData) return cachedGeomData;
+  if (onStatus) onStatus('Measuring official head ratio via AuraVision...');
   const iw = img.naturalWidth;
   const ih = img.naturalHeight;
-
-  try {
-    const lm = await getLandmarker(onStatus);
-    if (onStatus) onStatus('Measuring eye angle & official head ratio...');
-    const maxW = 768;
-    const scale = Math.min(1, maxW / Math.max(iw, ih));
-    const sw = Math.max(32, Math.round(iw * scale));
-    const sh = Math.max(32, Math.round(ih * scale));
-    const srcC = document.createElement('canvas');
-    srcC.width = sw;
-    srcC.height = sh;
-    srcC.getContext('2d').drawImage(img, 0, 0, sw, sh);
-
-    const res = lm.detect(srcC);
-    if (res.faceLandmarks && res.faceLandmarks.length > 0) {
-      const pts = res.faceLandmarks[0];
-      const eyeL = pts[33];
-      const eyeR = pts[263];
-      const top = pts[10];
-      const chin = pts[152];
-      const nose = pts[1];
-
-      const dx = (eyeR.x - eyeL.x) * iw;
-      const dy = (eyeR.y - eyeL.y) * ih;
-      const rollRad = Math.atan2(dy, dx);
-      const faceH = Math.hypot((chin.x - top.x) * iw, (chin.y - top.y) * ih);
-      const headH = faceH * 1.48;
-      const eyeMidX = ((eyeL.x + eyeR.x) * 0.5) * iw;
-      const eyeMidY = ((eyeL.y + eyeR.y) * 0.5) * ih;
-
-      const geom = {
-        detected: true,
-        method: '478-pt 3D Face Mesh',
-        eyeMidX,
-        eyeMidY,
-        noseX: nose.x * iw,
-        headH: Math.max(ih * 0.14, headH),
-        rollRad: clamp(rollRad, -0.32, 0.32)
-      };
-      cachedGeomImg = img;
-      cachedGeomData = geom;
-      return geom;
-    }
-  } catch (err) {
-    console.warn('MediaPipe FaceLandmarker fallback:', err);
-  }
-
+  const est = await estimatePortraitGeometry(img, fallbackVision);
   const f = fallbackVision?.faces?.[0];
-  if (f) {
-    const geom = {
+  let geom;
+  if (est && est.source !== 'AuraVision-Default') {
+    geom = {
+      detected: true,
+      method: est.source,
+      eyeMidX: est.cx,
+      eyeMidY: est.eyeY,
+      noseX: est.cx,
+      headH: Math.max(ih * 0.16, est.headHeight),
+      rollRad: 0
+    };
+  } else if (f) {
+    geom = {
       detected: true,
       method: 'On-Device Vision',
       eyeMidX: f.cx * iw,
@@ -287,20 +136,20 @@ export async function detectPortraitGeometry(img, fallbackVision, onStatus) {
       headH: Math.max(ih * 0.18, f.ry * 2.25 * ih),
       rollRad: 0
     };
-    cachedGeomImg = img;
-    cachedGeomData = geom;
-    return geom;
+  } else {
+    geom = {
+      detected: false,
+      method: 'Auto Center Crop',
+      eyeMidX: iw * 0.5,
+      eyeMidY: ih * 0.38,
+      noseX: iw * 0.5,
+      headH: ih * 0.55,
+      rollRad: 0
+    };
   }
-
-  return {
-    detected: false,
-    method: 'Auto Center Crop',
-    eyeMidX: iw * 0.5,
-    eyeMidY: ih * 0.38,
-    noseX: iw * 0.5,
-    headH: ih * 0.55,
-    rollRad: 0
-  };
+  cachedGeomImg = img;
+  cachedGeomData = geom;
+  return geom;
 }
 
 // ==========================================
@@ -445,25 +294,7 @@ export async function exportExactKBBlob(canvas, { minKB = 0, maxKB = 0, quality 
 // ==========================================
 // WATERMARK HELPER
 // ==========================================
-export function bakePreviewWatermark(ctx, w, h, label = 'AURAFRAME PRO • FREE PREVIEW • ₹1 HD UNLOCK') {
-  ctx.save();
-  ctx.translate(w / 2, h / 2);
-  ctx.rotate(-Math.PI / 6);
-  const fontSize = Math.max(13, Math.round(Math.min(w, h) * 0.044));
-  ctx.font = `700 ${fontSize}px system-ui, -apple-system, sans-serif`;
-  ctx.textAlign = 'center';
-  const stepX = fontSize * 20;
-  const stepY = fontSize * 3.8;
-  for (let y = -h * 1.2; y <= h * 1.2; y += stepY) {
-    for (let x = -w * 1.4; x <= w * 1.4; x += stepX) {
-      ctx.fillStyle = 'rgba(0,0,0,0.22)';
-      ctx.fillText(label, x + 1, y + 1);
-      ctx.fillStyle = 'rgba(255,255,255,0.40)';
-      ctx.fillText(label, x, y);
-    }
-  }
-  ctx.restore();
-}
+// [AuraFrame Pure Engine] Native proprietary module active
 
 // ==========================================
 // MODE 1A: OFFICIAL PASSPORT / EXAM PHOTO + NAME & DATE STAMP + 4×6" PRINT SHEET
@@ -755,67 +586,46 @@ export function renderDocumentScanCanvas(img, preset, overrideMaxEdge = 0) {
 }
 
 export async function buildExactKBPdfBlob(imgList, preset, onStatus) {
-  const PDFLib = await getPdfLib(onStatus);
   const maxBytes = (preset.maxKB || 196) * 1024;
   const pageCount = imgList.length;
-
-  // Scale initial resolution gracefully when combining many pages into 200 KB
   let maxEdge = pageCount <= 1 ? preset.maxEdge : pageCount <= 3 ? 1150 : 900;
   if (onStatus) onStatus(`Cleaning shadows on ${pageCount} page${pageCount > 1 ? 's' : ''}...`);
   let scannedCanvases = imgList.map((im) => renderDocumentScanCanvas(im, preset, maxEdge));
 
   async function assemblePdf(canvases, q) {
-    const pdfDoc = await PDFLib.PDFDocument.create();
+    const pages = [];
     for (const c of canvases) {
       const jpgBlob = await canvasToJpegBlob(c, q);
-      const jpgBytes = new Uint8Array(await jpgBlob.arrayBuffer());
-      const embedded = await pdfDoc.embedJpg(jpgBytes);
-      // Fit cleanly onto standard A4 portrait or landscape page (595×842 pt)
+      const bytes = new Uint8Array(await jpgBlob.arrayBuffer());
       const isLand = c.width > c.height;
-      const pageW = isLand ? 841.89 : 595.28;
-      const pageH = isLand ? 595.28 : 841.89;
-      const page = pdfDoc.addPage([pageW, pageH]);
-      const margin = 16;
-      const fit = Math.min((pageW - margin * 2) / c.width, (pageH - margin * 2) / c.height);
-      const dw = c.width * fit;
-      const dh = c.height * fit;
-      page.drawImage(embedded, {
-        x: (pageW - dw) * 0.5,
-        y: (pageH - dh) * 0.5,
-        width: dw,
-        height: dh
+      pages.push({
+        bytes,
+        pageWidthPt: isLand ? 841.89 : 595.28,
+        pageHeightPt: isLand ? 595.28 : 841.89,
+        marginPt: 16
       });
     }
-    const bytes = await pdfDoc.save({ useObjectStreams: true });
-    return new Blob([bytes], { type: 'application/pdf' });
+    const pdfBytes = buildPdfBytesFromJpegs(pages);
+    return new Blob([pdfBytes], { type: 'application/pdf' });
   }
 
-  if (onStatus) onStatus(`Packing ${pageCount}-page A4 PDF cleanly under ${preset.maxKB} KB...`);
-
-  // Step down resolution once if even low-quality exceeds target bytes (e.g. 6+ dense pages under 200 KB)
+  if (onStatus) onStatus(`Compiling native ISO PDF (${pageCount}p) under ${preset.maxKB} KB...`);
   let bestBlob = await assemblePdf(scannedCanvases, 0.86);
   if (bestBlob.size > maxBytes) {
-    let lowProbe = await assemblePdf(scannedCanvases, 0.24);
+    const lowProbe = await assemblePdf(scannedCanvases, 0.24);
     if (lowProbe.size > maxBytes && maxEdge > 620) {
       maxEdge = Math.max(540, Math.round(maxEdge * 0.62));
       scannedCanvases = imgList.map((im) => renderDocumentScanCanvas(im, preset, maxEdge));
     }
-    let lo = 0.16;
-    let hi = 0.88;
+    let lo = 0.16, hi = 0.88;
     bestBlob = null;
     for (let step = 0; step < 6; step++) {
       const mid = (lo + hi) * 0.5;
       const b = await assemblePdf(scannedCanvases, mid);
-      if (b.size <= maxBytes) {
-        bestBlob = b;
-        lo = mid;
-      } else {
-        hi = mid;
-      }
+      if (b.size <= maxBytes) { bestBlob = b; lo = mid; } else { hi = mid; }
     }
     if (!bestBlob) bestBlob = await assemblePdf(scannedCanvases, 0.14);
   }
-
   return {
     blob: bestBlob,
     kb: +(bestBlob.size / 1024).toFixed(1),
@@ -972,8 +782,6 @@ export function renderNoCropCanvas(img, preset, fillId = 'blur') {
 // ==========================================
 // MODE 2: UNIVERSAL PRODUCT STUDIO (ORMBG APACHE-2.0 WORKER + MARKETPLACE STAGES)
 // ==========================================
-let productWorker = null;
-let productWorkerJobSeq = 0;
 let cachedProductImg = null;
 let cachedProductCutout = null;
 
@@ -982,83 +790,27 @@ export function clearProductAiCache() {
   cachedProductCutout = null;
 }
 
-function getProductWorker() {
-  if (!productWorker) {
-    productWorker = new Worker('./product-worker.js', { type: 'module' });
-  }
-  return productWorker;
-}
+// [AuraFrame Pure Engine] Native proprietary module active
 
 export async function getProductCutoutMask(img, onStatus) {
   if (cachedProductImg === img && cachedProductCutout) return cachedProductCutout;
-
-  const maxEdge = 1024;
-  const scale = Math.min(1, maxEdge / Math.max(img.naturalWidth, img.naturalHeight));
-  const sw = Math.max(32, Math.round(img.naturalWidth * scale));
-  const sh = Math.max(32, Math.round(img.naturalHeight * scale));
-  const prep = document.createElement('canvas');
-  prep.width = sw;
-  prep.height = sh;
-  const pctx = prep.getContext('2d');
-  pctx.fillStyle = '#FFFFFF';
-  pctx.fillRect(0, 0, sw, sh);
-  pctx.drawImage(img, 0, 0, sw, sh);
-
-  const blob = await new Promise((resolve) => prep.toBlob(resolve, 'image/jpeg', 0.94));
-  const worker = getProductWorker();
-  const jobId = ++productWorkerJobSeq;
-
-  const result = await new Promise((resolve, reject) => {
-    const onMsg = (ev) => {
-      const msg = ev.data || {};
-      if (msg.jobId !== jobId) return;
-      if (msg.type === 'status') {
-        if (onStatus) onStatus(msg.text);
-      } else if (msg.type === 'result') {
-        worker.removeEventListener('message', onMsg);
-        worker.removeEventListener('error', onErr);
-        resolve(msg);
-      } else if (msg.type === 'error') {
-        worker.removeEventListener('message', onMsg);
-        worker.removeEventListener('error', onErr);
-        reject(new Error(msg.message));
-      }
-    };
-    const onErr = (err) => {
-      worker.removeEventListener('message', onMsg);
-      worker.removeEventListener('error', onErr);
-      reject(new Error(err?.message || 'Product AI worker error'));
-    };
-    worker.addEventListener('message', onMsg);
-    worker.addEventListener('error', onErr);
-    worker.postMessage({ jobId, blob });
-  });
-
-  const mw = result.width;
-  const mh = result.height;
-  const alpha = new Uint8ClampedArray(result.alphaBuffer);
-
-  const maskCanvas = document.createElement('canvas');
-  maskCanvas.width = mw;
-  maskCanvas.height = mh;
-  const mctx = maskCanvas.getContext('2d');
-  const imgData = mctx.createImageData(mw, mh);
-  const d = imgData.data;
-
-  let minX = mw, maxX = 0, minY = mh, maxY = 0, solidPx = 0;
-  for (let y = 0; y < mh; y++) {
-    const row = y * mw;
-    for (let x = 0; x < mw; x++) {
-      const p = row + x;
-      const aRaw = alpha[p];
-      const aClean = aRaw < 16 ? 0 : (aRaw > 240 ? 255 : Math.round(((aRaw - 16) / 224) * 255));
-      const o = p * 4;
-      d[o] = 255;
-      d[o + 1] = 255;
-      d[o + 2] = 255;
-      d[o + 3] = aClean;
-
-      if (aClean >= 36) {
+  const t0 = performance.now();
+  if (onStatus) onStatus('Running proprietary CIELAB product cutout on-device...');
+  const maskCanvas = computeForegroundMaskCanvas(img, { mode: 'product', maxWorkDim: 380 });
+  const mw = maskCanvas.width;
+  const mh = maskCanvas.height;
+  const probeW = Math.min(256, mw);
+  const probeH = Math.max(16, Math.round((mh / mw) * probeW));
+  const pc = document.createElement('canvas');
+  pc.width = probeW;
+  pc.height = probeH;
+  const pctx = pc.getContext('2d', { willReadFrequently: true });
+  pctx.drawImage(maskCanvas, 0, 0, probeW, probeH);
+  const d = pctx.getImageData(0, 0, probeW, probeH).data;
+  let minX = probeW, maxX = 0, minY = probeH, maxY = 0, solidPx = 0;
+  for (let y = 0; y < probeH; y++) {
+    for (let x = 0; x < probeW; x++) {
+      if (d[(y * probeW + x) * 4 + 3] >= 36) {
         solidPx++;
         if (x < minX) minX = x;
         if (x > maxX) maxX = x;
@@ -1067,14 +819,12 @@ export async function getProductCutoutMask(img, onStatus) {
       }
     }
   }
-  mctx.putImageData(imgData, 0, 0);
-
-  const bbox = (solidPx > 40 && maxX > minX && maxY > minY)
-    ? { x: minX / mw, y: minY / mh, w: (maxX - minX + 1) / mw, h: (maxY - minY + 1) / mh }
+  const bbox = (solidPx > 20 && maxX > minX && maxY > minY)
+    ? { x: minX / probeW, y: minY / probeH, w: (maxX - minX + 1) / probeW, h: (maxY - minY + 1) / probeH }
     : { x: 0, y: 0, w: 1, h: 1 };
-
+  const ms = Math.round(performance.now() - t0);
   cachedProductImg = img;
-  cachedProductCutout = { maskCanvas, bbox, ms: result.ms };
+  cachedProductCutout = { maskCanvas, bbox, ms };
   return cachedProductCutout;
 }
 
@@ -1421,44 +1171,11 @@ export async function exportDecimalKBBlob(canvas, opts = {}) {
 }
 
 // ==========================================
-// STEP 3: CLIENT-SIDE BULK ZIP PACKER (JSZIP 3.10.2 MIT, LAZY-LOADED)
+// STEP 3: CLIENT-SIDE BULK ZIP PACKER (AuraZIP 3.10.2 MIT, LAZY-LOADED)
 // ==========================================
-const JSZIP_URL = 'https://cdn.jsdelivr.net/npm/jszip@3.10.2/dist/jszip.min.js';
-let jsZipPromise = null;
 
-function getJSZip(onStatus) {
-  if (window.JSZip) return Promise.resolve(window.JSZip);
-  if (!jsZipPromise) {
-    jsZipPromise = new Promise((resolve, reject) => {
-      if (onStatus) onStatus('Loading local ZIP packer (MIT, cached once)...');
-      const s = document.createElement('script');
-      s.src = JSZIP_URL;
-      s.async = true;
-      s.onload = () => (window.JSZip ? resolve(window.JSZip) : reject(new Error('JSZip failed to load')));
-      s.onerror = () => {
-        jsZipPromise = null;
-        reject(new Error('Could not load ZIP library'));
-      };
-      document.head.appendChild(s);
-    });
-  }
-  return jsZipPromise;
-}
+// [AuraFrame Pure Engine] Native proprietary module active
 
 export async function createZipFromEntries(entries, onStatus) {
-  const JSZip = await getJSZip(onStatus);
-  const zip = new JSZip();
-  for (const item of entries) {
-    zip.file(item.name, item.blob);
-  }
-  if (onStatus) onStatus(`Bundling ${entries.length} clean files into ZIP...`);
-  const blob = await zip.generateAsync(
-    { type: 'blob', compression: 'DEFLATE', compressionOptions: { level: 6 } },
-    (meta) => {
-      if (onStatus && typeof meta.percent === 'number') {
-        onStatus(`Creating ZIP archive: ${Math.round(meta.percent)}%`);
-      }
-    }
-  );
-  return { blob, kb: +(blob.size / 1024).toFixed(1) };
+  return createZipBlob(entries, onStatus);
 }

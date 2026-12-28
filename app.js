@@ -1,3 +1,5 @@
+import { AuraBus, sendTelemetryEvent } from './aura-bus.js';
+import { getAuraWasm } from './aura-wasm.js';
 import {
   analyzeImage,
   generatePsychologyProfile,
@@ -1662,20 +1664,19 @@ $('installBtn').addEventListener('click', async () => {
 refreshMe();
 
 function trackVisitEvent(eventName = 'page_view', detail = '') {
-  try {
-    const payload = JSON.stringify({
-      event: eventName,
-      detail,
-      path: location.pathname || '/',
-      referrer: document.referrer || '',
-      screen: `${window.screen?.width || 0}x${window.screen?.height || 0}`,
-      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || ''
-    });
-    const url = `${API_BASE}/api/track`;
-    fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: payload, keepalive: true, mode: 'cors', credentials: 'omit' }).catch(() => {});
-  } catch {}
+  sendTelemetryEvent(API_BASE, eventName, detail);
 }
 if (!sessionStorage.getItem('af_visit_logged')) {
   sessionStorage.setItem('af_visit_logged', '1');
   trackVisitEvent('page_view');
 }
+
+// Sync open-gated feature flags from pure AuraKernel on boot
+AuraBus.syncGates(API_BASE);
+
+// Register proprietary zero-dependency core engines on AuraBus & pre-warm WASM kernel
+AuraBus.registerAddon({ id: 'core-wasm-pixel-kernel', version: '2.0.0', gate: 'studio_webgl2_engine' });
+AuraBus.registerAddon({ id: 'core-iso-pdf-writer', version: '2.0.0', gate: 'native_pdf_writer' });
+AuraBus.registerAddon({ id: 'core-pkzip-packager', version: '2.0.0', gate: 'native_zip_packager' });
+AuraBus.registerAddon({ id: 'core-cielab-vision', version: '2.0.0', gate: 'cielab_vision_matting' });
+getAuraWasm().catch(() => {});

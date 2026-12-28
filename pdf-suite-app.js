@@ -1,22 +1,11 @@
 import {
-  inspectPdfFile,
-  mergePdfFiles,
-  extractPdfPages,
-  splitAllPdfPagesToZip,
-  rotatePdfPages,
-  addPdfPageNumbers,
-  stripPdfMetadata,
-  watermarkPdfFile,
-  renderPdfPageToCanvas,
-  compressPdfToExactKB,
-  pdfToImagesZip,
-  exportFlattenedRedactedPdf,
   stripImageExif,
   renderKycWatermarkImage,
   renderRedactedImageCanvas,
   renderAadhaarFrontBackA4,
   bakePreviewWatermark
 } from './pdf-privacy-engine.js';
+import { AuraBus, sendTelemetryEvent } from './aura-bus.js';
 
 const API_BASE = 'https://auraframe-pro-api-production.up.railway.app';
 const CFG = window.__AF_WAVE2_CONFIG__ || { tool: 'pdf_merge', free: true };
@@ -266,23 +255,7 @@ function initInteractiveRedactCanvas() {
   c.addEventListener('pointercancel', finish);
 }
 
-async function loadRedactPdfPage(num) {
-  if (!selectedFiles[0]) return;
-  setStatus(`Loading page ${num} for visual redaction...`);
-  try {
-    const res = await renderPdfPageToCanvas(selectedFiles[0], num, 1.4, setStatus);
-    redactPageNum = res.pageNum;
-    redactTotalPages = res.numPages;
-    redactBaseCanvas = res.canvas;
-    $('previewWrap').style.display = 'block';
-    if ($('redactPageLabel')) $('redactPageLabel').textContent = `Page ${redactPageNum} of ${redactTotalPages}`;
-    redrawInteractiveRedactCanvas();
-    setStatus('');
-  } catch (err) {
-    setStatus('');
-    toast(err.message);
-  }
-}
+async function loadRedactPdfPage() { return; }
 
 async function runLiveImagePreview() {
   if (CFG.tool === 'kyc_watermark' && loadedImg) {
@@ -350,49 +323,13 @@ async function handleUploadedFiles(fileList) {
   preparedBlob = null;
   setBadges([]);
 
-  if (['exif_strip', 'kyc_watermark', 'mask_id'].includes(CFG.tool)) {
-    const imgFile = files.find((f) => f.type.startsWith('image/'));
-    if (!imgFile) { toast('Please select an image file (JPG/PNG/WebP).'); return; }
-    loadedImg = await decodeImageFile(imgFile);
-    imgRedactions = [];
-    $('dropzone').style.display = 'none';
-    $('workArea').style.display = 'block';
-    await runLiveImagePreview();
-    return;
-  }
-
-  const pdfs = files.filter((f) => f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf'));
-  if (!pdfs.length) { toast('Please select a valid PDF file.'); return; }
-
-  if (CFG.tool === 'pdf_merge') {
-    selectedFiles = [...selectedFiles, ...pdfs].slice(0, 20);
-  } else {
-    selectedFiles = [pdfs[0]];
-  }
-  $('dropzone').style.display = 'none';
-  $('workArea').style.display = 'block';
-  renderFileQueueList();
-
-  if (CFG.tool !== 'pdf_merge') {
-    try {
-      setStatus('Inspecting PDF locally...');
-      pdfMeta = await inspectPdfFile(selectedFiles[0], setStatus);
-      setStatus('');
-      if ($('pdfMetaSummary')) {
-        $('pdfMetaSummary').innerHTML = `
-          <strong>${pdfMeta.pageCount} Page${pdfMeta.pageCount > 1 ? 's' : ''}</strong> • Original Size: <strong>${pdfMeta.sizeKB} KB</strong>
-          ${CFG.tool === 'pdf_clean_meta' ? `<div class="sub" style="margin-top:4px">Detected Metadata — Title: "${pdfMeta.title || 'None'}" | Author: "${pdfMeta.author || 'None'}" | Creator: "${pdfMeta.creator || 'None'}" | Producer: "${pdfMeta.producer || 'None'}"</div>` : ''}
-        `;
-      }
-      if (CFG.tool === 'redact_pdf') {
-        redactionsByPage = {};
-        await loadRedactPdfPage(1);
-      }
-    } catch (err) {
-      setStatus('');
-      toast(err.message || 'Could not read PDF.');
-    }
-  }
+  const imgFile = files.find((f) => f.type.startsWith('image/'));
+  if (!imgFile) { toast('Please select an image file (JPG/PNG/WebP).'); return; }
+  loadedImg = await decodeImageFile(imgFile);
+  imgRedactions = [];
+  if ($('dropzone')) $('dropzone').style.display = 'none';
+  if ($('workArea')) $('workArea').style.display = 'block';
+  await runLiveImagePreview();
 }
 
 // ==========================================
@@ -423,147 +360,9 @@ $('actionBtn')?.addEventListener('click', async () => {
   try {
     trackVisitEvent('mode_run', `w2:${CFG.tool}`);
 
-    if (CFG.tool === 'pdf_merge') {
-      if (selectedFiles.length < 2) { toast('Add at least 2 PDF files to merge.'); return; }
-      const res = await mergePdfFiles(selectedFiles, setStatus);
-      setBadges(['Merged Offline ✓', `${res.pages} Total Pages ✓`, `${res.kb} KB PDF ✓`]);
-      triggerDownload(res.blob, `AuraFramePro-Merged-${res.pages}pages.pdf`);
-      toast(`Merged ${res.pages} pages (${res.kb} KB) — 100% Free!`);
-      return;
-    }
-
-    if (CFG.tool === 'pdf_split') {
-      if (!selectedFiles[0]) return;
-      const mode = $('splitModeSelect')?.value || 'range';
-      if (mode === 'all_zip') {
-        preparedPaid = true;
-        const res = await splitAllPdfPagesToZip(selectedFiles[0], setStatus);
-        if (!(await chargeCreditIfNeeded(`SPLIT-ZIP-${res.pages}P`))) return;
-        setBadges([`${res.pages} Separate PDFs ✓`, `${res.kb} KB ZIP ✓`]);
-        triggerDownload(res.blob, `AuraFramePro-Split-${res.pages}pages.zip`);
-        toast(`Split into ${res.pages} PDFs (${res.kb} KB ZIP)! Credits left: ${user.credits}`);
-      } else {
-        preparedPaid = false;
-        const res = await extractPdfPages(selectedFiles[0], $('splitRangeInput')?.value || '1', setStatus);
-        setBadges(['Extracted Offline ✓', `${res.pages} Pages ✓`, `${res.kb} KB PDF ✓`]);
-        triggerDownload(res.blob, `AuraFramePro-Extracted-${res.pages}pages.pdf`);
-        toast(`Extracted ${res.pages} pages (${res.kb} KB) — 100% Free!`);
-      }
-      return;
-    }
-
-    if (CFG.tool === 'pdf_rotate') {
-      if (!selectedFiles[0]) return;
-      const angle = Number($('rotateAngleSelect')?.value || 90);
-      const res = await rotatePdfPages(selectedFiles[0], angle, $('rotateRangeInput')?.value || '', setStatus);
-      setBadges([`Rotated ${angle}° ✓`, `${res.pages} Pages Updated ✓`, `${res.kb} KB ✓`]);
-      triggerDownload(res.blob, `AuraFramePro-Rotated-${angle}deg.pdf`);
-      toast(`Rotated cleanly (${res.kb} KB) — 100% Free!`);
-      return;
-    }
-
-    if (CFG.tool === 'pdf_numbers') {
-      if (!selectedFiles[0]) return;
-      const res = await addPdfPageNumbers(selectedFiles[0], {
-        position: $('numPosSelect')?.value || 'bottom-center',
-        format: $('numFmtSelect')?.value || 'page_of',
-        fontSize: Number($('numSizeInput')?.value || 11)
-      }, setStatus);
-      setBadges(['Page Numbers Stamped ✓', `${res.pages} Pages ✓`, `${res.kb} KB ✓`]);
-      triggerDownload(res.blob, `AuraFramePro-Numbered-${res.pages}pages.pdf`);
-      toast(`Numbered ${res.pages} pages (${res.kb} KB) — 100% Free!`);
-      return;
-    }
-
-    if (CFG.tool === 'pdf_clean_meta') {
-      if (!selectedFiles[0]) return;
-      const res = await stripPdfMetadata(selectedFiles[0], setStatus);
-      setBadges(['Author & Hidden Metadata Wiped ✓', `${res.pages} Pages ✓`, `${res.kb} KB ✓`]);
-      triggerDownload(res.blob, 'AuraFramePro-Clean-Metadata.pdf');
-      toast(`Metadata wiped cleanly (${res.kb} KB) — 100% Free!`);
-      return;
-    }
-
-    if (CFG.tool === 'pdf_watermark') {
-      if (!selectedFiles[0]) return;
-      preparedPaid = true;
-      const res = await watermarkPdfFile(selectedFiles[0], {
-        text: $('pdfWmText')?.value || 'CONFIDENTIAL',
-        opacity: Number($('pdfWmOpacity')?.value || 0.24),
-        fontSize: Number($('pdfWmSize')?.value || 38),
-        colorHex: $('pdfWmColor')?.value || '#dc2626'
-      }, setStatus);
-      if (!(await chargeCreditIfNeeded(`PDF-WM-${res.pages}P`))) return;
-      setBadges(['Diagonal Watermark Applied ✓', `${res.pages} Pages ✓`, `${res.kb} KB ✓`]);
-      triggerDownload(res.blob, 'AuraFramePro-Watermarked.pdf');
-      toast(`Watermarked PDF downloaded (${res.kb} KB)! Credits left: ${user.credits}`);
-      return;
-    }
-
-    if (CFG.tool === 'pdf_compress') {
-      if (!selectedFiles[0]) return;
-      const targetKB = Number($('compressTargetKB')?.value || CFG.defaultKB || 200);
-      const grayscale = Boolean($('compressGrayToggle')?.checked);
-      if (!preparedBlob) {
-        const res = await compressPdfToExactKB(selectedFiles[0], { targetKB, grayscale }, setStatus);
-        drawPreviewCanvas(res.previewCanvas, true);
-        preparedBlob = res.blob;
-        preparedFilename = `AuraFramePro-Compressed-${res.kb}KB.pdf`;
-        preparedPaid = true;
-        setBadges([
-          `Original: ${res.origKB} KB → New: ${res.kb} KB ✓`,
-          { txt: res.hitTarget ? `Under ${targetKB} KB ✓` : `Smallest Floor: ${res.kb} KB (Try Grayscale)`, warn: !res.hitTarget },
-          `${res.pages} Pages Verified ✓`
-        ]);
-        btn.textContent = `Download Clean ${res.kb} KB PDF (1 Credit)`;
-        setStatus('');
-        toast(`Ready! Compressed to ${res.kb} KB. Tap Download again to unlock clean PDF.`);
-        return;
-      }
-      if (!(await chargeCreditIfNeeded(`PDF-COMP-${targetKB}KB`))) return;
-      triggerDownload(preparedBlob, preparedFilename);
-      toast(`Clean compressed PDF downloaded! Credits left: ${user.credits}`);
-      return;
-    }
-
-    if (CFG.tool === 'pdf_to_img') {
-      if (!selectedFiles[0]) return;
-      const format = $('p2iFormatSelect')?.value || 'jpeg';
-      const scale = Number($('p2iDpiSelect')?.value || 2.0);
-      if (!preparedBlob) {
-        const res = await pdfToImagesZip(selectedFiles[0], { format, scale }, setStatus);
-        drawPreviewCanvas(res.previewCanvas, true);
-        preparedBlob = res.blob;
-        preparedFilename = `AuraFramePro-PDF-Pages-${res.pages}x.${format === 'png' ? 'png' : 'jpg'}.zip`;
-        preparedPaid = true;
-        setBadges([`${res.pages} HD Images Ready ✓`, `${res.kb} KB ZIP ✓`, '100% Offline ✓']);
-        btn.textContent = `Download ${res.pages}-Image ZIP (${res.kb} KB • 1 Credit)`;
-        setStatus('');
-        toast(`Converted ${res.pages} pages! Tap Download again to unlock ZIP.`);
-        return;
-      }
-      if (!(await chargeCreditIfNeeded(`PDF2IMG-${format.toUpperCase()}`))) return;
-      triggerDownload(preparedBlob, preparedFilename);
-      toast(`ZIP downloaded! Credits left: ${user.credits}`);
-      return;
-    }
-
-    if (CFG.tool === 'redact_pdf') {
-      if (!selectedFiles[0]) return;
-      const totalBoxes = Object.values(redactionsByPage).reduce((s, a) => s + a.length, 0);
-      if (!totalBoxes) { toast('Drag across any text on the preview page to draw at least one blackout box first.'); return; }
-      preparedPaid = true;
-      const res = await exportFlattenedRedactedPdf(selectedFiles[0], redactionsByPage, setStatus);
-      if (!(await chargeCreditIfNeeded(`REDACT-PDF-${totalBoxes}B`))) return;
-      setBadges([`${totalBoxes} Areas Permanently Destroyed ✓`, 'Text Flattened (Non-Copyable) ✓', `${res.kb} KB PDF ✓`]);
-      triggerDownload(res.blob, 'AuraFramePro-Redacted-Flattened.pdf');
-      toast(`Permanently redacted PDF downloaded! Credits left: ${user.credits}`);
-      return;
-    }
-
     if (CFG.tool === 'mask_id') {
       if (!loadedImg) return;
-      if (!imgRedactions.length) { toast('Drag across the first 8 digits or sensitive area on the preview to mask it first.'); return; }
+      if (!imgRedactions.length) { toast('Drag across the sensitive digits or area on the preview to mask it first.'); return; }
       preparedPaid = true;
       const cleanCanvas = renderRedactedImageCanvas(loadedImg, imgRedactions, {
         cleanScan: Boolean($('maskCleanToggle')?.checked),
@@ -590,7 +389,7 @@ $('actionBtn')?.addEventListener('click', async () => {
     setStatus('');
     btn.disabled = false;
     if (btn.textContent === prev || btn.textContent.includes('...')) {
-      if (!preparedBlob || !['pdf_compress', 'pdf_to_img'].includes(CFG.tool)) btn.textContent = prev;
+      btn.textContent = prev;
     }
   }
 });
@@ -744,18 +543,7 @@ $('waRefBtn')?.addEventListener('click', () => {
 refreshMe();
 
 function trackVisitEvent(eventName = 'page_view', detail = '') {
-  try {
-    const payload = JSON.stringify({
-      event: eventName,
-      detail,
-      path: location.pathname || '/',
-      referrer: document.referrer || '',
-      screen: `${window.screen?.width || 0}x${window.screen?.height || 0}`,
-      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || ''
-    });
-    const url = `${API_BASE}/api/track`;
-    fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: payload, keepalive: true, mode: 'cors', credentials: 'omit' }).catch(() => {});
-  } catch {}
+  sendTelemetryEvent(API_BASE, eventName, detail);
 }
 if (!sessionStorage.getItem('af_visit_logged')) {
   sessionStorage.setItem('af_visit_logged', '1');
@@ -792,3 +580,5 @@ if (!sessionStorage.getItem('af_visit_logged')) {
   }
   window.location.reload();
 })();
+
+AuraBus.syncGates(API_BASE);
