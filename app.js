@@ -562,6 +562,11 @@ async function runActiveMode(seed = activeStudioSeed) {
   if (!loadedImg || !imgStats) return;
   const jobId = ++renderJobSeq;
   try {
+    const modeDetail = activeMode === 'passport' ? `passport:${selectedPassportId}`
+      : activeMode === 'product' ? `product:${selectedProductId}`
+      : activeMode === 'scanner' ? `scanner:${selectedDocId}`
+      : `studio:${selectedDslrMode}`;
+    trackVisitEvent('mode_run', modeDetail);
     if (activeMode === 'passport') await runPassportMode(jobId);
     else if (activeMode === 'product') await runProductMode(jobId);
     else if (activeMode === 'scanner') await runScannerMode(jobId);
@@ -784,10 +789,11 @@ if (params.get('payment') === 'success') {
 refreshMe();
 
 // Lightweight self-hosted visitor analytics (zero photos, zero 3rd-party trackers)
-function trackVisitEvent(eventName = 'page_view') {
+function trackVisitEvent(eventName = 'page_view', detail = '') {
   try {
     const payload = JSON.stringify({
       event: eventName,
+      detail,
       path: location.pathname || '/',
       referrer: document.referrer || '',
       screen: `${window.screen?.width || 0}x${window.screen?.height || 0}`,
@@ -805,3 +811,60 @@ if (!sessionStorage.getItem('af_visit_logged')) {
   sessionStorage.setItem('af_visit_logged', '1');
   trackVisitEvent('page_view');
 }
+
+
+// Stage 3: 1-Tap Viral Watermarked Share (WhatsApp / Instagram / System Share Sheet)
+const shareBtn = $('sharePreviewBtn');
+if (shareBtn) {
+  shareBtn.addEventListener('click', async () => {
+    const shareUrl = 'https://auraframe-pro-api-production.up.railway.app/';
+    const shareText = 'Made this in 1 tap right in my browser with AuraFrame Pro (100% private, zero upload). Try free:';
+    trackVisitEvent('share_preview', activeMode);
+    try {
+      if (enhancedPreviewCanvas && navigator.share) {
+        const blob = await new Promise((resolve) => enhancedPreviewCanvas.toBlob(resolve, 'image/jpeg', 0.9));
+        const file = blob ? new File([blob], 'auraframe-pro-preview.jpg', { type: 'image/jpeg' }) : null;
+        if (file && navigator.canShare && navigator.canShare({ files: [file] })) {
+          await navigator.share({ title: 'AuraFrame Pro', text: `${shareText} ${shareUrl}`, files: [file] });
+          return;
+        }
+        await navigator.share({ title: 'AuraFrame Pro', text: shareText, url: shareUrl });
+        return;
+      }
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(`${shareText} ${shareUrl}`);
+        toast('Share link copied! Paste in WhatsApp or Instagram.');
+      } else {
+        toast('Copy link: ' + shareUrl);
+      }
+    } catch (err) {
+      if (err?.name !== 'AbortError') toast('Link ready to share: ' + shareUrl);
+    }
+  });
+}
+
+// Stage 3: Clickable SEO Quick-Launch Cards & Deep-Link URL Support (?mode=passport&preset=ibps_sbi)
+function applyModePresetDeepLink(mode, preset, sheetFlag) {
+  if (['passport', 'product', 'scanner', 'studio'].includes(mode)) activeMode = mode;
+  if (mode === 'passport' && preset && PASSPORT_PRESETS.some((p) => p.id === preset)) selectedPassportId = preset;
+  if (mode === 'product' && preset && PRODUCT_PRESETS.some((p) => p.id === preset)) selectedProductId = preset;
+  if (mode === 'scanner' && preset && DOC_PRESETS.some((p) => p.id === preset)) selectedDocId = preset;
+  if (mode === 'studio' && preset && DSLR_MODES.some((m) => m.id === preset)) selectedDslrMode = preset;
+  if (sheetFlag !== undefined) makePrintSheet = sheetFlag === '1' || sheetFlag === true;
+  renderModeControls();
+  updateModeChrome();
+  if (loadedImg) runActiveMode();
+}
+
+document.querySelectorAll('.seo-launch').forEach((card) => {
+  card.addEventListener('click', () => {
+    applyModePresetDeepLink(card.dataset.mode, card.dataset.preset, card.dataset.sheet);
+    $('studioCard')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    toast('Ready! Upload your photo above.');
+  });
+});
+
+const dlMode = params.get('mode');
+const dlPreset = params.get('preset');
+const dlSheet = params.get('sheet');
+if (dlMode) applyModePresetDeepLink(dlMode, dlPreset, dlSheet || undefined);

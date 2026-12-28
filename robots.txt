@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+Disallow: /traffic.html
+Sitemap: https://auraframe-pro-api-production.up.railway.app/sitemap.xml

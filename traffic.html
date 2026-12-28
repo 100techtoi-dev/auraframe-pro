@@ -3,18 +3,19 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Traffic Analytics — AuraFrame Pro Admin</title>
+  <title>Traffic &amp; Revenue — AuraFrame Pro Admin</title>
   <link rel="stylesheet" href="./styles.css" />
   <style>
-    .stats-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(135px,1fr)); gap:10px; margin:14px 0; }
+    .stats-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(130px,1fr)); gap:10px; margin:14px 0; }
     .stat-box { background:rgba(255,255,255,0.04); border:1px solid rgba(255,255,255,0.1); border-radius:12px; padding:12px; }
-    .stat-num { font-size:24px; font-weight:800; color:var(--accent,#a78bfa); }
+    .stat-num { font-size:22px; font-weight:800; color:var(--accent,#a78bfa); }
+    .stat-num.money { color:#6ee7b7; }
     .stat-lbl { font-size:11px; color:var(--muted,#94a3b8); margin-top:2px; }
-    .split-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:12px; margin:14px 0; }
+    .split-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:12px; margin:14px 0; }
     .mini-list { list-style:none; padding:0; margin:8px 0 0; font-size:13px; }
     .mini-list li { display:flex; justify-content:space-between; padding:6px 0; border-bottom:1px solid rgba(255,255,255,0.06); gap:8px; }
     .tbl-wrap { overflow-x:auto; margin-top:10px; }
-    table { width:100%; border-collapse:collapse; font-size:12px; min-width:680px; }
+    table { width:100%; border-collapse:collapse; font-size:12px; min-width:700px; }
     th, td { text-align:left; padding:8px 6px; border-bottom:1px solid rgba(255,255,255,0.08); vertical-align:top; }
     th { color:var(--muted,#94a3b8); font-weight:600; }
     .pill { display:inline-block; padding:2px 7px; border-radius:999px; font-size:11px; background:rgba(167,139,250,0.16); color:#d8b4fe; }
@@ -23,22 +24,23 @@
   </style>
 </head>
 <body>
-  <main style="max-width:980px">
+  <main style="max-width:1020px">
     <section class="card">
       <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px">
         <div>
-          <h1 style="margin:0; font-size:20px">AuraFrame Pro — Live Visitor Traffic</h1>
-          <div class="sub">Location (City/Region/Country), IP Address, Device/OS &amp; Referrers</div>
+          <h1 style="margin:0; font-size:20px">AuraFrame Pro — Live Traffic &amp; Revenue</h1>
+          <div class="sub">Visitor Locations, Device/OS, Popular AI Modes &amp; Credit Sales</div>
         </div>
-        <div style="display:flex; gap:8px">
+        <div style="display:flex; gap:8px; flex-wrap:wrap">
           <button id="refreshBtn" class="btn" type="button" style="display:none">Refresh</button>
+          <button id="clearBtn" class="btn" type="button" style="display:none">Clear Test Logs</button>
           <button id="logoutBtn" class="btn" type="button" style="display:none">Lock</button>
         </div>
       </div>
 
       <div id="authBox" class="input-row">
         <input id="secretInput" type="password" placeholder="Enter your Railway ADMIN_SECRET" autocomplete="off" />
-        <button id="unlockBtn" class="btn btn-primary" type="button">Unlock Traffic</button>
+        <button id="unlockBtn" class="btn btn-primary" type="button">Unlock Dashboard</button>
       </div>
       <div id="errBox" class="sub" style="color:#fda4af; margin-top:8px"></div>
 
@@ -46,10 +48,11 @@
         <div id="summaryGrid" class="stats-grid"></div>
         <div class="split-grid">
           <div class="stat-box"><strong>Top Locations</strong><ul id="locList" class="mini-list"></ul></div>
+          <div class="stat-box"><strong>Most-Used AI Modes</strong><ul id="modeList" class="mini-list"></ul></div>
           <div class="stat-box"><strong>Devices &amp; OS</strong><ul id="osList" class="mini-list"></ul></div>
           <div class="stat-box"><strong>Traffic Sources</strong><ul id="refList" class="mini-list"></ul></div>
         </div>
-        <h3 style="margin:18px 0 6px; font-size:15px">Recent Visitors (Latest 50)</h3>
+        <h3 style="margin:18px 0 6px; font-size:15px">Recent Activity (Latest 50)</h3>
         <div class="tbl-wrap">
           <table>
             <thead>
@@ -59,7 +62,7 @@
                 <th>IP Address</th>
                 <th>Device / OS</th>
                 <th>Browser &amp; Screen</th>
-                <th>Source / Event</th>
+                <th>Event / Mode</th>
               </tr>
             </thead>
             <tbody id="recentBody"></tbody>
@@ -79,6 +82,7 @@
     const errBox = document.getElementById('errBox');
     const secretInput = document.getElementById('secretInput');
     const refreshBtn = document.getElementById('refreshBtn');
+    const clearBtn = document.getElementById('clearBtn');
     const logoutBtn = document.getElementById('logoutBtn');
 
     function esc(s) {
@@ -86,7 +90,7 @@
     }
 
     async function loadTraffic(secret) {
-      errBox.textContent = 'Loading live traffic...';
+      errBox.textContent = 'Loading live analytics...';
       try {
         const res = await fetch(`${API_BASE}/api/admin/traffic?limit=50`, {
           headers: { 'x-admin-secret': secret }
@@ -99,31 +103,36 @@
         authBox.style.display = 'none';
         dashBox.style.display = 'block';
         refreshBtn.style.display = 'inline-flex';
+        clearBtn.style.display = 'inline-flex';
         logoutBtn.style.display = 'inline-flex';
 
         const s = data.summary;
+        const r = data.revenue || { topup_orders: 0, credits_sold: 0, est_revenue_inr: 0, hd_exports: 0 };
         document.getElementById('summaryGrid').innerHTML = `
-          <div class="stat-box"><div class="stat-num">${s.visits_24h}</div><div class="stat-lbl">Visits (24h)</div></div>
-          <div class="stat-box"><div class="stat-num">${s.unique_24h}</div><div class="stat-lbl">Unique Visitors (24h)</div></div>
-          <div class="stat-box"><div class="stat-num">${s.total_visits}</div><div class="stat-lbl">Total Visits</div></div>
+          <div class="stat-box"><div class="stat-num money">₹${r.est_revenue_inr}</div><div class="stat-lbl">Revenue (${r.topup_orders} orders)</div></div>
+          <div class="stat-box"><div class="stat-num money">${r.hd_exports}</div><div class="stat-lbl">Paid HD Exports</div></div>
+          <div class="stat-box"><div class="stat-num">${s.visits_24h}</div><div class="stat-lbl">Visits 24h (${s.unique_24h} uniq)</div></div>
           <div class="stat-box"><div class="stat-num">${s.photos_tested}</div><div class="stat-lbl">Photos Tested</div></div>
-          <div class="stat-box"><div class="stat-num">${s.total_users}</div><div class="stat-lbl">Registered Accounts</div></div>
+          <div class="stat-box"><div class="stat-num">${s.checkout_clicks || 0}</div><div class="stat-lbl">Checkout Clicks</div></div>
+          <div class="stat-box"><div class="stat-num">${s.total_users}</div><div class="stat-lbl">Accounts</div></div>
         `;
 
-        const renderList = (elId, rows, labelFn) => {
-          document.getElementById(elId).innerHTML = rows.length
-            ? rows.map((r) => `<li><span>${esc(labelFn(r))}</span><strong>${r.cnt}</strong></li>`).join('')
+        const renderList = (elId, rows) => {
+          document.getElementById(elId).innerHTML = rows && rows.length
+            ? rows.map((row) => `<li><span>${esc(row.label)}</span><strong>${row.cnt}</strong></li>`).join('')
             : '<li class="sub">No data yet</li>';
         };
 
-        renderList('locList', data.topLocations, (r) => r.label);
-        renderList('osList', data.topOs, (r) => r.label);
-        renderList('refList', data.topReferrers, (r) => r.label);
+        renderList('locList', data.topLocations);
+        renderList('modeList', data.topModes);
+        renderList('osList', data.topOs);
+        renderList('refList', data.topReferrers);
 
         document.getElementById('recentBody').innerHTML = data.recent.map((v) => {
           const dt = new Date(v.created_at).toLocaleString();
           const loc = [v.city, v.region, v.country].filter(Boolean).join(', ') || 'Resolving...';
           const dev = [v.device_type, v.device_model, v.os].filter(Boolean).join(' • ');
+          const tag = v.detail ? `${v.event} · ${v.detail}` : v.event;
           const src = v.referrer || 'Direct';
           return `<tr>
             <td>${esc(dt)}</td>
@@ -131,7 +140,7 @@
             <td style="font-family:monospace">${esc(v.ip)}</td>
             <td>${esc(dev)}</td>
             <td>${esc(v.browser)}<div class="sub">${esc(v.screen)} ${esc(v.timezone)}</div></td>
-            <td><span class="pill">${esc(v.event)}</span><div class="sub">${esc(src)}</div></td>
+            <td><span class="pill">${esc(tag)}</span><div class="sub">${esc(src)}</div></td>
           </tr>`;
         }).join('');
       } catch (err) {
@@ -147,11 +156,18 @@
       const saved = localStorage.getItem('af_admin_secret');
       if (saved) loadTraffic(saved);
     });
+    clearBtn.addEventListener('click', async () => {
+      const saved = localStorage.getItem('af_admin_secret');
+      if (!saved || !confirm('Clear all visitor traffic logs? (Accounts & sales stay safe)')) return;
+      await fetch(`${API_BASE}/api/admin/traffic/clear`, { method: 'POST', headers: { 'x-admin-secret': saved } });
+      loadTraffic(saved);
+    });
     logoutBtn.addEventListener('click', () => {
       localStorage.removeItem('af_admin_secret');
       dashBox.style.display = 'none';
       authBox.style.display = 'flex';
       refreshBtn.style.display = 'none';
+      clearBtn.style.display = 'none';
       logoutBtn.style.display = 'none';
       secretInput.value = '';
     });

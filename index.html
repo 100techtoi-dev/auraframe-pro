@@ -4,10 +4,48 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#0b0f19" />
-  <title>AuraFrame Pro — Private Passport, Product Studio, Doc Scanner &amp; DSLR AI</title>
+  <title>AuraFrame Pro — Indian Passport Photo, Exam 20–50 KB, Product Cutout &amp; ID Scanner</title>
+  <meta name="description" content="100% private in-browser AI photo studio. Create Indian Passport 35×45 mm &amp; 8-photo 4×6 sheets, IBPS/UPSC/NEET 20–50 KB photos &amp; signatures, Amazon/Meesho white-background cutouts, shadow-free ID scans, and DSLR f/1.4 portraits. Zero cloud uploads." />
+  <meta name="keywords" content="Indian passport photo white background, IBPS 20-50 KB photo signature resize, NEET photo 35x45mm, 8 passport photo 4x6 sheet, Meesho white background product cutout, Amazon product studio India, shadow free document scanner 100KB, private browser photo editor" />
+  <link rel="canonical" href="https://auraframe-pro-api-production.up.railway.app/" />
+
+  <!-- Open Graph / WhatsApp / Instagram / X Preview Metadata -->
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="AuraFrame Pro" />
+  <meta property="og:title" content="AuraFrame Pro — Instant Passport, Exam 20–50 KB, Product Studio &amp; DSLR AI" />
+  <meta property="og:description" content="Skip ₹200 studios &amp; ₹1,200/mo apps. Fix passport/exam photos, 8-photo 4×6 print sheets, Meesho/Amazon product cutouts &amp; ID scans right in your browser. 100% private — ₹1 per clean HD export." />
+  <meta property="og:url" content="https://auraframe-pro-api-production.up.railway.app/" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="AuraFrame Pro — 100% Private Browser AI Photo Studio" />
+  <meta name="twitter:description" content="Passport &amp; Exam exact-KB studio, 8-photo 4×6 print sheets, Amazon/Meesho product cutouts &amp; shadow-free ID scanner — runs 100% on your device." />
+
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="icon" href="./icon.svg" type="image/svg+xml" />
   <link rel="stylesheet" href="./styles.css" />
+
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    "name": "AuraFrame Pro",
+    "applicationCategory": "MultimediaApplication",
+    "operatingSystem": "Web, Android, iOS, Windows, macOS",
+    "url": "https://auraframe-pro-api-production.up.railway.app/",
+    "offers": {
+      "@type": "Offer",
+      "price": "99",
+      "priceCurrency": "INR",
+      "description": "100 Prepaid HD Export Credits (no subscription, never expire)"
+    },
+    "featureList": [
+      "Indian Passport 35x45mm & 8-Photo 4x6 Print Sheet Maker",
+      "IBPS, SBI, UPSC, NEET, GATE, PAN Exact-KB Photo & Black-Ink Signature Studio",
+      "Amazon, Flipkart & Meesho White Background Product Cutout with Contact Shadows",
+      "Shadow-Free Flatbed Document & ID Scanner (50KB / 100KB / 200KB)",
+      "DSLR f/1.4 Optical Bokeh & 4-Pass WebGL2 HDR Portrait Engine"
+    ]
+  }
+  </script>
 </head>
 <body>
   <header>
@@ -32,7 +70,7 @@
       <button id="installBtn" class="btn" style="display:none" type="button">Install App</button>
     </section>
 
-    <section class="card">
+    <section id="studioCard" class="card">
       <div class="mode-tabs mode-tabs-4" role="tablist">
         <button class="mode-tab active" data-mode="passport" type="button">
           <span class="mode-title">Passport &amp; Exam</span>
@@ -113,7 +151,8 @@
           <div style="display:flex; gap:8px; flex-wrap:wrap">
             <button id="autoBestBtn" class="btn" type="button" style="display:none">Auto Optimal</button>
             <button id="rerollBtn" class="btn" type="button" style="display:none">New Variation</button>
-            <button id="newPhotoBtn" class="btn" type="button">Upload Another Photo</button>
+            <button id="sharePreviewBtn" class="btn" type="button">Share Preview</button>
+            <button id="newPhotoBtn" class="btn" type="button">Upload Another</button>
           </div>
           <button id="downloadBtn" class="btn btn-ok" type="button">Download Clean HD (1 Credit)</button>
         </div>
@@ -131,6 +170,56 @@
           <div class="sub">Powered by Dodo Payments. National GST or international VAT/FX calculated automatically at checkout.</div>
           <button class="btn btn-primary pack-buy" data-pack="pack_100" type="button">Buy 100 Credits</button>
         </div>
+      </div>
+    </section>
+
+    <!-- High-Intent Quick-Launch & SEO Showcase -->
+    <section class="card">
+      <h2 style="margin:0 0 6px; font-size:18px">Popular 1-Tap Tools (Tap Any Preset to Start)</h2>
+      <div class="sub" style="margin-bottom:12px">Built for urgent Indian portal deadlines, online sellers, and zero-upload privacy.</div>
+      <div class="seo-grid">
+        <button class="seo-card seo-launch" data-mode="passport" data-preset="in_passport" data-sheet="1" type="button">
+          <strong>Indian Passport 35×45 mm &amp; 8-Photo Sheet</strong>
+          <span>Turns any home selfie into a pure white studio passport photo plus a printable 4×6" (300 DPI) 8-photo sheet.</span>
+        </button>
+        <button class="seo-card seo-launch" data-mode="passport" data-preset="ibps_sbi" type="button">
+          <strong>IBPS / SBI / UPSC / NEET Exact-KB Photo</strong>
+          <span>Auto-aligns face ratio, removes wall clutter, and locks JPEG size cleanly inside 20–50 KB or 10–200 KB.</span>
+        </button>
+        <button class="seo-card seo-launch" data-mode="passport" data-preset="signature" type="button">
+          <strong>140×60 Exam Signature Cleaner (10–20 KB)</strong>
+          <span>Converts phone photos of pen signatures into pure black ink on spotless white paper for SSC, IBPS, UPSC &amp; PAN.</span>
+        </button>
+        <button class="seo-card seo-launch" data-mode="product" data-preset="amazon_white" type="button">
+          <strong>Amazon, Flipkart &amp; Meesho Product Studio</strong>
+          <span>Hair-sharp AI cutout for sarees, jewelry, shoes &amp; bottles onto pure white, marble, or transparent PNG stages.</span>
+        </button>
+        <button class="seo-card seo-launch" data-mode="scanner" data-preset="portal_100" type="button">
+          <strong>Shadow-Free Aadhaar &amp; Marksheet Scanner</strong>
+          <span>Wipes yellow tubelight cast and phone shadows off certificates while hitting exact ≤50 KB / ≤100 KB / ≤200 KB limits.</span>
+        </button>
+        <button class="seo-card seo-launch" data-mode="studio" data-preset="bokeh" type="button">
+          <strong>LinkedIn Studio &amp; DSLR f/1.4 Bokeh</strong>
+          <span>Instant optical background blur, executive studio backdrops, and 4-Pass GPU Local HDR with skin-safe eye clarity.</span>
+        </button>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2 style="margin:0 0 10px; font-size:17px">Quick Questions</h2>
+      <div class="faq-list">
+        <details>
+          <summary>Are my selfies, Aadhaar cards, or product photos uploaded to any server?</summary>
+          <p>Never. All neural cutouts, face alignment, document cleaning, and HDR rendering run 100% locally inside your own browser using WebGL2, MediaPipe, and WebAssembly.</p>
+        </details>
+        <details>
+          <summary>How does the 8-photo 4×6" passport sheet save money?</summary>
+          <p>Toggle the 4×6" Print Sheet inside Passport &amp; Exam mode to export a 300 DPI sheet of 8 properly sized photos. Any local photo shop prints a single 4×6" sheet for ₹10–₹20 instead of charging ₹150–₹250 for studio shoots.</p>
+        </details>
+        <details>
+          <summary>Do my 100 Credits expire, and can I use them across all 4 tools?</summary>
+          <p>Credits never expire and work across Passport/Exam photos, signatures, Amazon/Meesho product cutouts, document scans, and DSLR studio portraits—making one ₹99 pack ideal for families, sellers, and cyber cafés.</p>
+        </details>
       </div>
     </section>
   </main>
