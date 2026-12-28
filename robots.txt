@@ -2,4 +2,4 @@ User-agent: *
 Allow: /
 Disallow: /traffic.html
 
-Sitemap: https://auraframe-pro.pages.dev/sitemap.xml
+Sitemap: https://auraframe-pro.auraframepro.workers.dev/sitemap.xml
