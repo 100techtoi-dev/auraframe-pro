@@ -789,3 +789,25 @@ footer { text-align: center; color: var(--muted); font-size: 12px; padding: 16px
   color: #f8fafc;
   font-size: 13px;
 }
+
+/* Wave 3 (v19): Multi-Language Offline OCR Workspace */
+.ocr-textarea {
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 220px;
+  padding: 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(255,255,255,0.18);
+  background: rgba(0,0,0,0.38);
+  color: #f8fafc;
+  font-size: 14px;
+  line-height: 1.55;
+  font-family: system-ui, -apple-system, sans-serif;
+  resize: vertical;
+}
+.ocr-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+}
