@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="google-site-verification" content="fIKSeQZ37D3-lEvdoKVsU6tYaZ8CNSm4q_ospWqRSqI" />
+  <title>Offline Regex Pattern Tester &amp; Line-by-Line Text Diff Checker — AuraFrame Universe</title>
+  <meta name="description" content="Test JavaScript regular expressions with instant match highlighting and compare two blocks of code, config, or text side-by-side offline." />
+  <meta name="keywords" content="regex tester offline, text diff checker online offline, compare two texts locally, code diff viewer" />
+  <meta name="robots" content="index, follow" />
+  <link rel="canonical" href="https://auraframe-pro.auraframepro.workers.dev/regex-diff-tool" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="./styles.css?v=29" />
+  <style>
+    .dev-wrap { max-width: 1120px; margin: 0 auto; padding: 18px 16px 40px; user-select: text; -webkit-user-select: text; }
+    .dev-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+    .dev-tab { display: inline-flex; align-items: center; gap: 8px; padding: 10px 14px; border-radius: 10px; border: 1px solid var(--border); background: var(--panel); color: var(--muted); font-weight: 700; font-size: 13px; cursor: pointer; }
+    .dev-tab.active { background: linear-gradient(135deg, rgba(245,158,11,0.22), rgba(236,72,153,0.18)); border-color: var(--accent); color: var(--text); }
+    .dev-badge { font-size: 10px; font-weight: 800; padding: 2px 6px; border-radius: 6px; background: rgba(245,158,11,0.18); color: var(--accent); letter-spacing: 0.05em; }
+    .dev-grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 14px; }
+    .dev-input, .dev-textarea, .dev-select { width: 100%; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--border); background: #0b101d; color: var(--text); font-size: 14px; font-family: inherit; }
+    .dev-textarea { min-height: 150px; resize: vertical; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; }
+    .dev-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 10px 0; }
+    .dev-card-sub { padding: 14px; border-radius: 12px; border: 1px solid var(--border); background: rgba(11,15,25,0.55); }
+    .dev-card-sub h3 { margin: 0 0 10px; font-size: 14px; color: var(--text); }
+    .dev-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    .dev-table td { padding: 7px 6px; border-bottom: 1px solid rgba(36,48,74,0.55); vertical-align: middle; }
+    .dev-k { color: var(--muted); font-weight: 700; width: 110px; }
+    .dev-v { word-break: break-all; }
+    .dev-mono-sm { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; word-break: break-all; }
+    .dev-pre { margin: 0; padding: 12px; border-radius: 10px; background: #0b101d; border: 1px solid var(--border); overflow-x: auto; font-size: 12px; line-height: 1.5; white-space: pre-wrap; word-break: break-word; }
+    .dev-pill { display: inline-block; font-size: 11px; font-weight: 800; padding: 3px 9px; border-radius: 999px; }
+    .dev-ok { background: rgba(16,185,129,0.2); color: #34d399; border: 1px solid rgba(16,185,129,0.45); }
+    .dev-err { padding: 12px; border-radius: 10px; background: rgba(239,68,68,0.14); border: 1px solid rgba(239,68,68,0.4); color: #fca5a5; font-size: 13px; }
+    .dev-mark { background: rgba(245,158,11,0.35); color: #fef3c7; border-radius: 3px; padding: 0 2px; }
+    .diff-box { border-radius: 10px; overflow: hidden; border: 1px solid var(--border); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+    .diff-eq { padding: 3px 10px; background: #0b101d; color: var(--muted); white-space: pre-wrap; }
+    .diff-add { padding: 3px 10px; background: rgba(16,185,129,0.16); color: #6ee7b7; white-space: pre-wrap; }
+    .diff-del { padding: 3px 10px; background: rgba(239,68,68,0.16); color: #fca5a5; white-space: pre-wrap; }
+    .qr-preview-box { display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center; }
+    #qrCanvas { max-width: 280px; width: 100%; height: auto; border-radius: 12px; border: 1px solid var(--border); }
+    label.dev-lbl { display: block; font-size: 12px; color: var(--muted); font-weight: 600; margin-bottom: 4px; }
+  </style>
+
+<!-- AF_SEO_V23_HEAD_START -->
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"AuraFrame Pro","item":"https://auraframe-pro.auraframepro.workers.dev/"},{"@type":"ListItem","position":2,"name":"Offline Security, Crypto, QR/UPI & Developer Tools","item":"https://auraframe-pro.auraframepro.workers.dev/tools"},{"@type":"ListItem","position":3,"name":"Offline Regex Pattern Tester &amp; Line","item":"https://auraframe-pro.auraframepro.workers.dev/regex-diff-tool"}]}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"HowTo","name":"How to use Offline Regex Pattern Tester &amp; Line offline","description":"Test JavaScript regular expressions with instant match highlighting and compare two blocks of code, config, or text side-by-side offline.","totalTime":"PT1M","step":[{"@type":"HowToStep","position":1,"name":"Step 1","text":"Choose your offline security or developer utility — UPI/Wi-Fi QR, AES-256-GCM, SHA/HMAC Hash, JSON/CSV, JWT, or Regex/Diff."},{"@type":"HowToStep","position":2,"name":"Step 2","text":"Enter or drop your payload directly inside the browser — zero keys, tokens, or files are ever transmitted to any server."},{"@type":"HowToStep","position":3,"name":"Step 3","text":"Copy or download the verified PNG, SVG, CSV, or encrypted output immediately."}]}</script>
+<!-- AF_SEO_V23_HEAD_END -->
+</head>
+<body>
+  <header>
+    <a class="brand" href="./tools" style="text-decoration:none; color:inherit">
+      <img src="./icon.svg" alt="AuraFrame Universe" />
+      <span>AuraFrame Universe</span>
+      <span class="badge">REALM 5 | CRYPTO &amp; DEV</span>
+    </a>
+    <div class="wallet-bar">
+      <a class="btn" href="./tools">All Realms Hub</a>
+      <a class="btn" href="./ip-network-tools">Network Hub</a>
+      <a class="btn btn-primary" href="./">Photo Studio</a>
+    </div>
+  </header>
+
+  <main class="dev-wrap">
+    <section class="card hero" style="margin-bottom:16px">
+      <div>
+        <h1>Offline Regex Tester &amp; Line-by-Line Text Diff</h1>
+        <p>Debug regular expressions and compare config files or code changes locally with zero cloud logging.</p>
+      </div>
+    </section>
+
+    <div class="dev-tabs" role="tablist">
+      <button class="dev-tab" data-dev-tab="qr" type="button"><span class="dev-badge">QR</span> UPI &amp; QR Generator</button>
+      <button class="dev-tab" data-dev-tab="aes" type="button"><span class="dev-badge">AES</span> AES-256-GCM</button>
+      <button class="dev-tab" data-dev-tab="hash" type="button"><span class="dev-badge">SHA</span> Hash &amp; Password</button>
+      <button class="dev-tab" data-dev-tab="json" type="button"><span class="dev-badge">JSON</span> JSON &amp; CSV</button>
+      <button class="dev-tab" data-dev-tab="jwt" type="button"><span class="dev-badge">JWT</span> JWT &amp; Base64</button>
+      <button class="dev-tab" data-dev-tab="regex" type="button"><span class="dev-badge">DIFF</span> Regex &amp; Diff</button>
+    </div>
+
+    <!-- 1. QR & INDIA UPI -->
+    <section class="card" data-dev-panel="qr" style="display:none">
+      <div class="dev-grid-2">
+        <div class="dev-card-sub">
+          <h3>QR Payload Configuration</h3>
+          <div style="margin-bottom:10px">
+            <label class="dev-lbl">QR Type</label>
+            <select id="qrModeSelect" class="dev-select">
+              <option value="upi">India UPI Payment QR (GPay / PhonePe / Paytm / BHIM)</option>
+              <option value="raw">Website URL / Plain Text</option>
+              <option value="wifi">Wi-Fi Auto-Join QR</option>
+            </select>
+          </div>
+          <div id="qrFieldsUpi" style="display:grid; gap:10px">
+            <div><label class="dev-lbl">UPI ID (VPA)</label><input id="upiVpa" class="dev-input" value="merchant@upi" placeholder="example@okaxis" /></div>
+            <div><label class="dev-lbl">Payee / Business Name</label><input id="upiName" class="dev-input" value="AuraFrame Studio" placeholder="Shop or Your Name" /></div>
+            <div class="dev-grid-2">
+              <div><label class="dev-lbl">Fixed Amount (INR, optional)</label><input id="upiAmount" class="dev-input" type="number" step="0.01" placeholder="e.g. 99" /></div>
+              <div><label class="dev-lbl">Note (optional)</label><input id="upiNote" class="dev-input" placeholder="Invoice #101" /></div>
+            </div>
+          </div>
+          <div id="qrFieldsWifi" style="display:none; gap:10px">
+            <div><label class="dev-lbl">Wi-Fi Network Name (SSID)</label><input id="wifiSsid" class="dev-input" value="MyWiFi-5G" /></div>
+            <div><label class="dev-lbl">Password</label><input id="wifiPass" class="dev-input" value="" placeholder="Wi-Fi password" /></div>
+            <div><label class="dev-lbl">Security</label><select id="wifiEnc" class="dev-select"><option value="WPA">WPA/WPA2/WPA3</option><option value="WEP">WEP</option><option value="nopass">Open (No Password)</option></select></div>
+          </div>
+          <div id="qrFieldsRaw" style="display:none">
+            <label class="dev-lbl">URL or Text (max 213 UTF-8 bytes)</label>
+            <textarea id="qrRawText" class="dev-textarea" style="min-height:95px">https://auraframe-pro.auraframepro.workers.dev/tools</textarea>
+          </div>
+          <div class="dev-grid-2" style="margin-top:10px">
+            <div><label class="dev-lbl">Bottom Caption (PNG)</label><input id="qrCaption" class="dev-input" value="SCAN & PAY WITH UPI" placeholder="Optional caption" /></div>
+            <div class="dev-row" style="margin-top:18px">
+              <label class="dev-lbl" style="margin:0">FG <input id="qrFgColor" type="color" value="#0b0f19" /></label>
+              <label class="dev-lbl" style="margin:0">BG <input id="qrBgColor" type="color" value="#ffffff" /></label>
+            </div>
+          </div>
+        </div>
+        <div class="dev-card-sub qr-preview-box">
+          <h3>Scannable Output (100% Pure ISO QR)</h3>
+          <canvas id="qrCanvas"></canvas>
+          <div class="dev-row" style="justify-content:center">
+            <button id="qrDlPngBtn" class="btn btn-primary" type="button">Download HD PNG</button>
+            <button id="qrDlSvgBtn" class="btn" type="button">Download Vector SVG</button>
+            <button id="qrCopyPayloadBtn" class="btn" type="button">Copy URI</button>
+          </div>
+          <div id="qrMetaInfo" style="width:100%"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. AES-256-GCM -->
+    <section class="card" data-dev-panel="aes" style="display:none">
+      <div class="dev-grid-2">
+        <div class="dev-card-sub">
+          <h3>Input Message or Ciphertext</h3>
+          <textarea id="aesInput" class="dev-textarea" placeholder="Paste plaintext to encrypt, or paste AURA-AES256-V1... to decrypt"></textarea>
+          <div style="margin-top:10px">
+            <label class="dev-lbl">Secret Passphrase (Never leaves your browser)</label>
+            <input id="aesPass" class="dev-input" type="password" placeholder="Enter strong passphrase" />
+          </div>
+          <div class="dev-row">
+            <button id="aesEncryptBtn" class="btn btn-primary" type="button">Encrypt (AES-256-GCM)</button>
+            <button id="aesDecryptBtn" class="btn" type="button">Decrypt</button>
+          </div>
+        </div>
+        <div class="dev-card-sub">
+          <h3>Result</h3>
+          <textarea id="aesOutput" class="dev-textarea" readonly placeholder="Encrypted/decrypted output appears here..."></textarea>
+          <div class="dev-row">
+            <button id="aesCopyBtn" class="btn" type="button">Copy Output</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. HASH & PASSWORD -->
+    <section class="card" data-dev-panel="hash" style="display:none">
+      <div class="dev-grid-2">
+        <div class="dev-card-sub">
+          <h3>SHA-256 / SHA-512 / HMAC Checksum (Text or Local File)</h3>
+          <textarea id="hashTextInput" class="dev-textarea" style="min-height:90px" placeholder="Type text to hash live...">AuraFrame Universe</textarea>
+          <div class="dev-grid-2" style="margin:10px 0">
+            <div><label class="dev-lbl">HMAC-SHA256 Secret (optional)</label><input id="hmacKeyInput" class="dev-input" placeholder="Optional HMAC key" /></div>
+            <div><label class="dev-lbl">Or Hash Any Local File</label><input id="hashFileInput" class="dev-input" type="file" /></div>
+          </div>
+          <div id="hashOut"></div>
+        </div>
+        <div class="dev-card-sub">
+          <h3>Hardware CSPRNG Password Generator</h3>
+          <div class="dev-row">
+            <input id="pwOut" class="dev-input dev-mono-sm" readonly />
+            <button id="pwGenBtn" class="btn btn-primary" type="button">Generate</button>
+            <button id="pwCopyBtn" class="btn" type="button">Copy</button>
+          </div>
+          <div class="sub" id="pwEntropy" style="margin-bottom:10px"></div>
+          <label class="dev-lbl">Length: <strong id="pwLenLabel" style="color:var(--accent)">20</strong></label>
+          <input id="pwLenInput" type="range" min="8" max="64" value="20" style="width:100%" />
+          <div class="dev-row" style="font-size:13px; color:var(--muted)">
+            <label><input id="pwUpper" type="checkbox" checked /> A-Z</label>
+            <label><input id="pwLower" type="checkbox" checked /> a-z</label>
+            <label><input id="pwNums" type="checkbox" checked /> 0-9</label>
+            <label><input id="pwSyms" type="checkbox" checked /> Symbols</label>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. JSON & CSV -->
+    <section class="card" data-dev-panel="json" style="display:none">
+      <div class="dev-grid-2">
+        <div class="dev-card-sub">
+          <h3>Input (JSON or CSV)</h3>
+          <textarea id="jsonInput" class="dev-textarea">[{"item":"Passport Sheet","qty":1,"inr":99},{"item":"KYC Pack","qty":2,"inr":198}]</textarea>
+          <div class="dev-row">
+            <button id="jsonFmtBtn" class="btn btn-primary" type="button">Format JSON</button>
+            <button id="jsonMinBtn" class="btn" type="button">Minify JSON</button>
+            <button id="jsonToCsvBtn" class="btn" type="button">JSON -> CSV</button>
+            <button id="csvToJsonBtn" class="btn" type="button">CSV -> JSON</button>
+          </div>
+        </div>
+        <div class="dev-card-sub">
+          <h3>Output</h3>
+          <textarea id="jsonOutput" class="dev-textarea" readonly></textarea>
+          <div class="dev-row"><button id="jsonCopyBtn" class="btn" type="button">Copy Output</button></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 5. JWT & BASE64 / URL -->
+    <section class="card" data-dev-panel="jwt" style="display:none">
+      <div class="dev-card-sub" style="margin-bottom:14px">
+        <h3>Offline JWT Token Inspector</h3>
+        <textarea id="jwtInput" class="dev-textarea" style="min-height:80px" placeholder="Paste JWT token (eyJhbGciOi...)"></textarea>
+        <div id="jwtOut" style="margin-top:10px"></div>
+      </div>
+      <div class="dev-card-sub">
+        <h3>Base64 &amp; URL Codec</h3>
+        <div class="dev-grid-2">
+          <textarea id="codecIn" class="dev-textarea" style="min-height:95px" placeholder="Input text..."></textarea>
+          <textarea id="codecOut" class="dev-textarea" style="min-height:95px" readonly placeholder="Output..."></textarea>
+        </div>
+        <div class="dev-row">
+          <button id="b64EncBtn" class="btn btn-primary" type="button">Base64 Encode</button>
+          <button id="b64DecBtn" class="btn" type="button">Base64 Decode</button>
+          <button id="urlEncBtn" class="btn" type="button">URL Encode</button>
+          <button id="urlDecBtn" class="btn" type="button">URL Decode</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 6. REGEX & DIFF -->
+    <section class="card" data-dev-panel="regex" style="display:none">
+      <div class="dev-card-sub" style="margin-bottom:14px">
+        <h3>Live Regex Tester</h3>
+        <div class="dev-row">
+          <input id="regexPattern" class="dev-input dev-mono-sm" style="flex:3" value="[A-Z]{5}[0-9]{4}[A-Z]" placeholder="Regex pattern" />
+          <input id="regexFlags" class="dev-input dev-mono-sm" style="flex:0 0 80px" value="g" placeholder="Flags" />
+        </div>
+        <textarea id="regexSample" class="dev-textarea" style="min-height:75px">Sample PAN formats: ABCDE1234F and PQRST9876Z (invalid: 12345ABCD9)</textarea>
+        <div id="regexOut" style="margin-top:10px"></div>
+      </div>
+      <div class="dev-card-sub">
+        <h3>Line-by-Line Text Diff</h3>
+        <div class="dev-grid-2">
+          <textarea id="diffA" class="dev-textarea" style="min-height:110px">port=8080
+mode=production
+deps=express
+cache=v26</textarea>
+          <textarea id="diffB" class="dev-textarea" style="min-height:110px">port=8080
+mode=production
+deps=zero-pure
+cache=v29</textarea>
+        </div>
+        <div id="diffOut" style="margin-top:10px"></div>
+      </div>
+    </section>
+  </main>
+
+  <div id="toast" class="toast"></div>
+
+  
+<!-- AF_SEO_V23_LINKS_START -->
+  <section class="card" aria-label="Related Offline Tools" style="max-width:1100px;margin:20px auto;padding:18px;border-radius:14px">
+    <nav aria-label="Breadcrumb" style="font-size:12px;opacity:0.75;margin-bottom:10px">
+      <a href="./" style="color:inherit">Home</a> &rsaquo; <a href="./tools" style="color:inherit">Offline Security, Crypto, QR/UPI &amp; Developer Tools</a> &rsaquo; <span>Offline Regex Pattern Tester &amp;amp; Line</span>
+    </nav>
+    <h2 style="margin:0 0 12px;font-size:18px">Related Offline Security, Crypto, QR/UPI &amp; Developer Tools</h2>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px">
+      <a href="./upi-qr-code-generator" style="display:block;padding:10px 12px;border:1px solid rgba(148,163,184,0.22);border-radius:10px;text-decoration:none;color:inherit;background:rgba(15,23,42,0.35)"><strong style="display:block;font-size:14px;margin-bottom:3px">Free India UPI Payment QR &amp;amp; Wi</strong><span style="font-size:12px;opacity:0.78">Generate scannable GPay, PhonePe, Paytm UPI payment QR codes with fixed amount &amp;amp; not</span></a>
+      <a href="./aes-encryption-tool" style="display:block;padding:10px 12px;border:1px solid rgba(148,163,184,0.22);border-radius:10px;text-decoration:none;color:inherit;background:rgba(15,23,42,0.35)"><strong style="display:block;font-size:14px;margin-bottom:3px">Offline AES</strong><span style="font-size:12px;opacity:0.78">Encrypt and decrypt sensitive text locally inside your browser using native AES-256-GCM </span></a>
+      <a href="./dev-security-tools" style="display:block;padding:10px 12px;border:1px solid rgba(148,163,184,0.22);border-radius:10px;text-decoration:none;color:inherit;background:rgba(15,23,42,0.35)"><strong style="display:block;font-size:14px;margin-bottom:3px">Free Offline QR/UPI Generator, AES</strong><span style="font-size:12px;opacity:0.78">100% offline pure-coded security &amp;amp; developer toolkit: ISO QR &amp;amp; India UPI Payment</span></a>
+      <a href="./hash-password-generator" style="display:block;padding:10px 12px;border:1px solid rgba(148,163,184,0.22);border-radius:10px;text-decoration:none;color:inherit;background:rgba(15,23,42,0.35)"><strong style="display:block;font-size:14px;margin-bottom:3px">Offline SHA</strong><span style="font-size:12px;opacity:0.78">Compute SHA-256, SHA-512, SHA-384, SHA-1, and HMAC-SHA256 checksums for text or local fi</span></a>
+      <a href="./json-jwt-dev-tools" style="display:block;padding:10px 12px;border:1px solid rgba(148,163,184,0.22);border-radius:10px;text-decoration:none;color:inherit;background:rgba(15,23,42,0.35)"><strong style="display:block;font-size:14px;margin-bottom:3px">Offline JSON Formatter, JSON to CSV Converter, Base64 &amp;amp; JWT Decoder</strong><span style="font-size:12px;opacity:0.78">Format, validate, and minify JSON, convert JSON arrays to CSV and back, encode/decode Ba</span></a>
+      <a href="./upsc-photo-date-resize" style="display:block;padding:10px 12px;border:1px solid rgba(148,163,184,0.22);border-radius:10px;text-decoration:none;color:inherit;background:rgba(15,23,42,0.35)"><strong style="display:block;font-size:14px;margin-bottom:3px">UPSC Photo Resize (350×450 px, 20</strong><span style="font-size:12px;opacity:0.78">Create an official UPSC OTR &amp;amp; exam photo in 1 tap right in your browser. Automatic w</span></a>
+      <a href="./uti-nsdl-pan-card-photo-signature-dpi" style="display:block;padding:10px 12px;border:1px solid rgba(148,163,184,0.22);border-radius:10px;text-decoration:none;color:inherit;background:rgba(15,23,42,0.35)"><strong style="display:block;font-size:14px;margin-bottom:3px">PAN Card Photo (213×213, 300 DPI, &amp;lt;30 KB) &amp;amp; Signature (600 DPI) Resizer</strong><span style="font-size:12px;opacity:0.78">Resize PAN card photo to exact 213×213 px @ 300 DPI (&amp;lt;30 KB) and black-ink signature </span></a>
+      <a href="./jpg-to-pdf-under-200kb" style="display:block;padding:10px 12px;border:1px solid rgba(148,163,184,0.22);border-radius:10px;text-decoration:none;color:inherit;background:rgba(15,23,42,0.35)"><strong style="display:block;font-size:14px;margin-bottom:3px">Multi</strong><span style="font-size:12px;opacity:0.78">Convert multiple phone photos of marksheets, Aadhaar, and certificates into one crisp, s</span></a>
+    </div>
+  </section>
+<!-- AF_SEO_V23_LINKS_END -->
+<footer>
+    AuraFrame Universe • 100% Pure Offline Crypto &amp; Dev Engine
+    <div style="margin-top:8px; display:flex; gap:14px; justify-content:center; flex-wrap:wrap">
+      <a href="./tools" style="color:var(--muted)">Universe Hub</a>
+      <a href="./ip-network-tools" style="color:var(--muted)">IP &amp; Network Hub</a>
+      <a href="./" style="color:var(--muted)">Photo Studio</a>
+      <a href="./privacy" style="color:var(--muted)">Privacy Policy</a>
+      <a href="./terms" style="color:var(--muted)">Terms of Service</a>
+    </div>
+  </footer>
+
+  <script>window.__AF_REALM5_CONFIG__ = { tab: 'regex' };</script>
+  <script type="module" src="./realm-dev.js?v=29"></script>
+</body>
+</html>
