@@ -1,4 +1,4 @@
-const CACHE = 'auraframe-pro-v27-pure';
+const CACHE = 'auraframe-pro-v28-pure';
 const ASSETS = [
   './',
   './styles.css',
@@ -13,6 +13,8 @@ const ASSETS = [
   './app.js',
   './pdf-privacy-engine.js',
   './pdf-suite-app.js',
+  './realm-network.js',
+  './universe-hub.js',
   './manifest.webmanifest',
   './icon.svg'
 ];
@@ -37,7 +39,7 @@ self.addEventListener('activate', (e) => {
 
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
-  if (url.origin !== self.location.origin || e.request.method !== 'GET') return;
+  if (url.origin !== self.location.origin || e.request.method !== 'GET' || url.pathname.startsWith('/api/')) return;
   e.respondWith(
     fetch(e.request)
       .then((res) => {

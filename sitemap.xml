@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-  <sitemap><loc>https://auraframe-pro.auraframepro.workers.dev/sitemap-core.xml</loc><lastmod>2026-12-28</lastmod></sitemap>
-  <sitemap><loc>https://auraframe-pro.auraframepro.workers.dev/sitemap-exams-id.xml</loc><lastmod>2026-12-28</lastmod></sitemap>
-  <sitemap><loc>https://auraframe-pro.auraframepro.workers.dev/sitemap-passports.xml</loc><lastmod>2026-12-28</lastmod></sitemap>
-  <sitemap><loc>https://auraframe-pro.auraframepro.workers.dev/sitemap-pdf.xml</loc><lastmod>2026-12-28</lastmod></sitemap>
+  <sitemap><loc>https://auraframe-pro.auraframepro.workers.dev/sitemap-core.xml</loc><lastmod>2026-12-29</lastmod></sitemap>
+  <sitemap><loc>https://auraframe-pro.auraframepro.workers.dev/sitemap-exams-id.xml</loc><lastmod>2026-12-29</lastmod></sitemap>
+  <sitemap><loc>https://auraframe-pro.auraframepro.workers.dev/sitemap-passports.xml</loc><lastmod>2026-12-29</lastmod></sitemap>
+  <sitemap><loc>https://auraframe-pro.auraframepro.workers.dev/sitemap-pdf.xml</loc><lastmod>2026-12-29</lastmod></sitemap>
+  <sitemap><loc>https://auraframe-pro.auraframepro.workers.dev/sitemap-network.xml</loc><lastmod>2026-12-29</lastmod></sitemap>
 </sitemapindex>
