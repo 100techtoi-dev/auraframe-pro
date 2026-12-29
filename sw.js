@@ -1,4 +1,4 @@
-const CACHE = 'auraframe-pro-v31-pure';
+const CACHE = 'auraframe-pro-v32-pure';
 const ASSETS = [
   './',
   './styles.css',
@@ -20,6 +20,8 @@ const ASSETS = [
   './realm-finance.js',
   './aura-pdf-forge.js',
   './realm-pdf-forge.js',
+  './aura-unzip.js',
+  './realm-media.js',
   './manifest.webmanifest',
   './icon.svg'
 ];
