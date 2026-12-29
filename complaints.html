@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>Complaint Admin Dashboard — AuraFrame Universe</title>
+  <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="./styles.css?v=33" />
+  <style>
+    body { user-select: text; -webkit-user-select: text; }
+    .cd-wrap { max-width: 1100px; margin: 0 auto; padding: 18px 16px 48px; }
+    .cd-row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+    .cd-in { flex: 1; min-width: 220px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--border); background: #0b101d; color: var(--text); font-size: 14px; }
+    .cd-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin: 14px 0; }
+    .cd-stat { padding: 14px; border-radius: 12px; background: var(--panel2); border: 1px solid var(--border); }
+    .cd-stat strong { display: block; font-size: 24px; color: var(--accent); margin-top: 4px; }
+    .cd-tabs { display: flex; gap: 8px; flex-wrap: wrap; margin: 12px 0; }
+    .cd-tab { padding: 8px 14px; border-radius: 9px; border: 1px solid var(--border); background: var(--panel); color: var(--muted); font-size: 13px; font-weight: 700; cursor: pointer; }
+    .cd-tab.active { border-color: var(--accent); color: var(--text); background: rgba(245,158,11,0.16); }
+    .cd-card { padding: 14px; border-radius: 12px; border: 1px solid var(--border); background: var(--panel); margin-bottom: 12px; }
+    .cd-card.resolved { opacity: 0.72; }
+    .cd-head { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+    .cd-name { font-size: 16px; font-weight: 800; color: var(--text); }
+    .cd-pill { font-size: 11px; font-weight: 800; padding: 3px 8px; border-radius: 999px; letter-spacing: 0.04em; }
+    .cd-open { background: rgba(245,158,11,0.2); color: #fbbf24; border: 1px solid rgba(245,158,11,0.45); }
+    .cd-done { background: rgba(16,185,129,0.18); color: #34d399; border: 1px solid rgba(16,185,129,0.45); }
+    .cd-cat { background: rgba(255,255,255,0.08); color: var(--text); }
+    .cd-msg { padding: 10px 12px; border-radius: 9px; background: #0b101d; border: 1px solid var(--border); font-size: 13px; white-space: pre-wrap; word-break: break-word; margin: 8px 0; }
+    .cd-meta { font-size: 12px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 10px; word-break: break-all; }
+    .cd-mini { padding: 7px 11px; font-size: 12px; }
+  </style>
+
+<!-- AF_SEO_V23_HEAD_START -->
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"AuraFrame Pro","item":"https://auraframe-pro.auraframepro.workers.dev/"},{"@type":"ListItem","position":2,"name":"Offline Photo, Studio & Document Tools","item":"https://auraframe-pro.auraframepro.workers.dev/tools"},{"@type":"ListItem","position":3,"name":"Complaint Admin Dashboard","item":"https://auraframe-pro.auraframepro.workers.dev/complaints"}]}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"HowTo","name":"How to use Complaint Admin Dashboard offline","description":"Format and export files locally using Complaint Admin Dashboard with zero cloud uploads.","totalTime":"PT1M","step":[{"@type":"HowToStep","position":1,"name":"Step 1","text":"Open any image or document inside the offline browser studio with zero server uploads."},{"@type":"HowToStep","position":2,"name":"Step 2","text":"Adjust dimensions, exact KB compression, background cutout, or layout presets in real time."},{"@type":"HowToStep","position":3,"name":"Step 3","text":"Download your full-resolution watermark-free file directly to your device."}]}</script>
+<!-- AF_SEO_V23_HEAD_END -->
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <img src="./icon.svg" alt="AuraFrame Admin" />
+      <span>Complaint Admin Dashboard</span>
+      <span class="badge">PRIVATE | NOINDEX</span>
+    </div>
+    <div class="wallet-bar">
+      <a class="btn" href="./traffic">Traffic Dashboard</a>
+      <a class="btn" href="./tools">Universe Hub</a>
+    </div>
+  </header>
+
+  <main class="cd-wrap">
+    <section class="card" style="margin-bottom:14px">
+      <div class="cd-row">
+        <input id="adminTokenIn" class="cd-in" type="password" placeholder="Enter Admin Secret (x-admin-secret)" />
+        <button id="loginBtn" class="btn btn-primary" type="button">Unlock &amp; Load</button>
+        <button id="refreshBtn" class="btn" type="button">Refresh</button>
+        <button id="copyAllOpenBtn" class="btn" type="button">1-Tap Copy All Open</button>
+        <button id="clearAllBtn" class="btn" type="button" style="border-color:rgba(239,68,68,0.5); color:#fca5a5">Clear All</button>
+      </div>
+      <div class="cd-stats">
+        <div class="cd-stat"><span class="sub">Total Complaints</span><strong id="stTotal">0</strong></div>
+        <div class="cd-stat"><span class="sub">Open</span><strong id="stOpen" style="color:#fbbf24">0</strong></div>
+        <div class="cd-stat"><span class="sub">Resolved</span><strong id="stResolved" style="color:#34d399">0</strong></div>
+      </div>
+      <div class="cd-tabs">
+        <button class="cd-tab active" data-filter="all" type="button">All</button>
+        <button class="cd-tab" data-filter="open" type="button">Open Only</button>
+        <button class="cd-tab" data-filter="resolved" type="button">Resolved Only</button>
+      </div>
+    </section>
+
+    <div id="listBox"><div class="card sub">Enter your Admin Secret above to load numbered complaints.</div></div>
+  </main>
+
+  <div id="toast" class="toast"></div>
+
+  <script>
+    const API_BASE = 'https://auraframe-pro-api-production.up.railway.app';
+    const KEY = 'af_admin_secret_v1';
+    const $ = (id) => document.getElementById(id);
+    let currentFilter = 'all';
+    let loadedRows = [];
+
+    function esc(s) {
+      return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
+    function toast(msg) {
+      const el = $('toast');
+      el.textContent = msg;
+      el.classList.add('show');
+      clearTimeout(el._t);
+      el._t = setTimeout(() => el.classList.remove('show'), 3000);
+    }
+
+    function getSecret() {
+      return ($('adminTokenIn').value || localStorage.getItem(KEY) || '').trim();
+    }
+
+    function formatComplaintForCopy(c) {
+      return [
+        `${c.complaint_name} [${c.status.toUpperCase()}]`,
+        `Category : ${c.category}`,
+        `Page URL : ${c.page_url || '(None)'}`,
+        `Contact  : ${c.contact || '(Not provided)'}`,
+        `Date UTC : ${c.created_at}`,
+        `Client IP: ${c.client_ip || '(Unknown)'}`,
+        `Message  : ${c.message}`
+      ].join('\n');
+    }
+
+    async function copyText(txt, label) {
+      try {
+        await navigator.clipboard.writeText(txt);
+        toast(label);
+      } catch {
+        toast('Clipboard blocked — select text manually');
+      }
+    }
+
+    async function loadComplaints() {
+      const secret = getSecret();
+      if (!secret) return toast('Enter your Admin Secret first.');
+      localStorage.setItem(KEY, secret);
+      $('listBox').innerHTML = '<div class="card sub">Loading complaints from AuraKernel...</div>';
+      try {
+        const r = await fetch(`${API_BASE}/api/admin/complaints?status=${encodeURIComponent(currentFilter)}&limit=200`, {
+          headers: { 'x-admin-secret': secret }
+        });
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok || !d.ok) throw new Error(d.error || `HTTP ${r.status}`);
+        $('stTotal').textContent = d.total ?? 0;
+        $('stOpen').textContent = d.open_count ?? 0;
+        $('stResolved').textContent = d.resolved_count ?? 0;
+        loadedRows = d.complaints || [];
+        renderList();
+      } catch (err) {
+        $('listBox').innerHTML = `<div class="card" style="color:#fca5a5">${esc(err.message)}</div>`;
+      }
+    }
+
+    function renderList() {
+      const box = $('listBox');
+      if (!loadedRows.length) {
+        box.innerHTML = '<div class="card sub">No complaints in this view.</div>';
+        return;
+      }
+      box.innerHTML = loadedRows.map((c, idx) => `
+        <article class="cd-card ${c.status === 'resolved' ? 'resolved' : ''}">
+          <div class="cd-head">
+            <div class="cd-row">
+              <span class="cd-name">${esc(c.complaint_name)}</span>
+              <span class="cd-pill cd-cat">${esc(c.category)}</span>
+              <span class="cd-pill ${c.status === 'resolved' ? 'cd-done' : 'cd-open'}">${esc(c.status.toUpperCase())}</span>
+            </div>
+            <span class="sub">${esc((c.created_at || '').slice(0, 19).replace('T', ' '))} UTC</span>
+          </div>
+          <div class="cd-msg">${esc(c.message)}</div>
+          <div class="cd-meta">
+            <span>Page: ${esc(c.page_url || 'N/A')}</span>
+            ${c.contact ? `<span>Contact: ${esc(c.contact)}</span>` : ''}
+            <span>IP: ${esc(c.client_ip || 'N/A')}</span>
+          </div>
+          <div class="cd-row">
+            <button class="btn btn-primary cd-mini" data-copy-idx="${idx}" type="button">1-Tap Copy Full Complaint</button>
+            <button class="btn cd-mini" data-toggle-id="${c.id}" data-next="${c.status === 'open' ? 'resolved' : 'open'}" type="button">
+              ${c.status === 'open' ? 'Mark Resolved' : 'Reopen'}
+            </button>
+            <button class="btn cd-mini" data-del-id="${c.id}" type="button">Delete</button>
+          </div>
+        </article>
+      `).join('');
+
+      box.querySelectorAll('[data-copy-idx]').forEach((b) => {
+        b.addEventListener('click', () => {
+          const item = loadedRows[Number(b.dataset.copyIdx)];
+          copyText(formatComplaintForCopy(item), `Copied ${item.complaint_name}`);
+        });
+      });
+
+      box.querySelectorAll('[data-toggle-id]').forEach((b) => {
+        b.addEventListener('click', async () => {
+          await fetch(`${API_BASE}/api/admin/complaints/status`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'x-admin-secret': getSecret() },
+            body: JSON.stringify({ id: Number(b.dataset.toggleId), status: b.dataset.next })
+          });
+          loadComplaints();
+        });
+      });
+
+      box.querySelectorAll('[data-del-id]').forEach((b) => {
+        b.addEventListener('click', async () => {
+          await fetch(`${API_BASE}/api/admin/complaints/delete`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'x-admin-secret': getSecret() },
+            body: JSON.stringify({ id: Number(b.dataset.delId) })
+          });
+          toast('Complaint deleted');
+          loadComplaints();
+        });
+      });
+    }
+
+    $('loginBtn').addEventListener('click', loadComplaints);
+    $('refreshBtn').addEventListener('click', loadComplaints);
+    $('copyAllOpenBtn').addEventListener('click', () => {
+      const openRows = loadedRows.filter((x) => x.status === 'open');
+      if (!openRows.length) return toast('No open complaints to copy.');
+      const text = openRows.map(formatComplaintForCopy).join('\n\n------------------------------\n\n');
+      copyText(text, `Copied ${openRows.length} open complaint(s)`);
+    });
+    $('clearAllBtn').addEventListener('click', async () => {
+      if (!confirm('Delete ALL stored complaints permanently?')) return;
+      await fetch(`${API_BASE}/api/admin/complaints/clear`, {
+        method: 'POST',
+        headers: { 'x-admin-secret': getSecret() }
+      });
+      toast('All complaints cleared');
+      loadComplaints();
+    });
+
+    document.querySelectorAll('[data-filter]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        currentFilter = btn.dataset.filter;
+        document.querySelectorAll('[data-filter]').forEach((b) => b.classList.toggle('active', b === btn));
+        loadComplaints();
+      });
+    });
+
+    const saved = localStorage.getItem(KEY);
+    if (saved) {
+      $('adminTokenIn').value = saved;
+      loadComplaints();
+    }
+  </script>
+
+<!-- AF_SEO_V23_LINKS_START -->
+  <section class="card" aria-label="Related Offline Tools" style="max-width:1100px;margin:20px auto;padding:18px;border-radius:14px">
+    <nav aria-label="Breadcrumb" style="font-size:12px;opacity:0.75;margin-bottom:10px">
+      <a href="./" style="color:inherit">Home</a> &rsaquo; <a href="./tools" style="color:inherit">Offline Photo, Studio &amp; Document Tools</a> &rsaquo; <span>Complaint Admin Dashboard</span>
+    </nav>
+    <h2 style="margin:0 0 12px;font-size:18px">Related Offline Photo, Studio &amp; Document Tools</h2>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px">
+      <a href="./custom-photo-crop-kb" style="display:block;padding:10px 12px;border:1px solid rgba(148,163,184,0.22);border-radius:10px;text-decoration:none;color:inherit;background:rgba(15,23,42,0.35)"><strong style="display:block;font-size:14px;margin-bottom:3px">Manual Photo Crop, Custom Pixels (1200×700) &amp;amp; Exact 0.1 KB to Min Size Reducer</strong><span style="font-size:12px;opacity:0.78">Manually crop, zoom, and rotate any photo to exact pixel dimensions like 1200×700 and co</span></a>
+      <a href="./instagram-no-crop" style="display:block;padding:10px 12px;border:1px solid rgba(148,163,184,0.22);border-radius:10px;text-decoration:none;color:inherit;background:rgba(15,23,42,0.35)"><strong style="display:block;font-size:14px;margin-bottom:3px">Resize Image for Instagram Without Cropping (4:5 &amp;amp; 1:1 Free HD)</strong><span style="font-size:12px;opacity:0.78">Fit full vertical or wide photos for Instagram 4:5 (1080×1350) and 1:1 (1080×1080) feeds</span></a>
+      <a href="./remove-exif-gps-metadata" style="display:block;padding:10px 12px;border:1px solid rgba(148,163,184,0.22);border-radius:10px;text-decoration:none;color:inherit;background:rgba(15,23,42,0.35)"><strong style="display:block;font-size:14px;margin-bottom:3px">Remove EXIF &amp;amp; GPS Location Data from Photos Offline Free</strong><span style="font-size:12px;opacity:0.78">Strip hidden GPS coordinates, phone model, lens serial number, and camera timestamps fro</span></a>
+      <a href="./whatsapp-dp-no-crop" style="display:block;padding:10px 12px;border:1px solid rgba(148,163,184,0.22);border-radius:10px;text-decoration:none;color:inherit;background:rgba(15,23,42,0.35)"><strong style="display:block;font-size:14px;margin-bottom:3px">Resize Image for WhatsApp DP Without Cropping (100% Free, Zero Watermark)</strong><span style="font-size:12px;opacity:0.78">Fit any tall or wide full photo into a 1080×1080 WhatsApp DP without cropping heads or e</span></a>
+      <a href="./change-image-dpi-200-300-600" style="display:block;padding:10px 12px;border:1px solid rgba(148,163,184,0.22);border-radius:10px;text-decoration:none;color:inherit;background:rgba(15,23,42,0.35)"><strong style="display:block;font-size:14px;margin-bottom:3px">Change Image DPI to 200, 300 or 600 DPI Online (True Binary JFIF)</strong><span style="font-size:12px;opacity:0.78">Convert any JPG or PNG to genuine 200 DPI, 300 DPI, or 600 DPI JPEG metadata with custom</span></a>
+      <a href="./upsc-photo-date-resize" style="display:block;padding:10px 12px;border:1px solid rgba(148,163,184,0.22);border-radius:10px;text-decoration:none;color:inherit;background:rgba(15,23,42,0.35)"><strong style="display:block;font-size:14px;margin-bottom:3px">UPSC Photo Resize (350×450 px, 20</strong><span style="font-size:12px;opacity:0.78">Create an official UPSC OTR &amp;amp; exam photo in 1 tap right in your browser. Automatic w</span></a>
+      <a href="./uti-nsdl-pan-card-photo-signature-dpi" style="display:block;padding:10px 12px;border:1px solid rgba(148,163,184,0.22);border-radius:10px;text-decoration:none;color:inherit;background:rgba(15,23,42,0.35)"><strong style="display:block;font-size:14px;margin-bottom:3px">PAN Card Photo (213×213, 300 DPI, &amp;lt;30 KB) &amp;amp; Signature (600 DPI) Resizer</strong><span style="font-size:12px;opacity:0.78">Resize PAN card photo to exact 213×213 px @ 300 DPI (&amp;lt;30 KB) and black-ink signature </span></a>
+      <a href="./jpg-to-pdf-under-200kb" style="display:block;padding:10px 12px;border:1px solid rgba(148,163,184,0.22);border-radius:10px;text-decoration:none;color:inherit;background:rgba(15,23,42,0.35)"><strong style="display:block;font-size:14px;margin-bottom:3px">Multi</strong><span style="font-size:12px;opacity:0.78">Convert multiple phone photos of marksheets, Aadhaar, and certificates into one crisp, s</span></a>
+    </div>
+  </section>
+<!-- AF_SEO_V23_LINKS_END -->
+</body>
+</html>
