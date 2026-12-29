@@ -1,4 +1,5 @@
 /aadhaar-front-back-one-page.html /aadhaar-front-back-one-page 301
+/add-page-numbers-pdf-offline.html /add-page-numbers-pdf-offline 301
 /aes-encryption-tool.html /aes-encryption-tool 301
 /australia-passport-photo.html /australia-passport-photo 301
 /bangladesh-epassport-45x55mm-photo.html /bangladesh-epassport-45x55mm-photo 301
@@ -44,6 +45,7 @@
 /malaysia-passport-35x50mm-photo.html /malaysia-passport-35x50mm-photo 301
 /margin-breakeven-calculator.html /margin-breakeven-calculator 301
 /mask-aadhaar-card-offline.html /mask-aadhaar-card-offline 301
+/merge-pdf-offline-free.html /merge-pdf-offline-free 301
 /my-ip-address.html /my-ip-address 301
 /nabard-barc-sebi-2027-photo-signature-resize.html /nabard-barc-sebi-2027-photo-signature-resize 301
 /neet-postcard-4x6-photo.html /neet-postcard-4x6-photo 301
@@ -51,6 +53,7 @@
 /new-zealand-passport-photo.html /new-zealand-passport-photo 301
 /ojas-15kb-photo-signature.html /ojas-15kb-photo-signature 301
 /pan-card-photo-300-dpi-kaise-banaye.html /pan-card-photo-300-dpi-kaise-banaye 301
+/pdf-forge-tools.html /pdf-forge-tools 301
 /pdf-ko-200kb-se-kam-kaise-kare.html /pdf-ko-200kb-se-kam-kaise-kare 301
 /philippines-dfa-prc-passport-photo.html /philippines-dfa-prc-passport-photo 301
 /photo-ko-20kb-kaise-banaye.html /photo-ko-20kb-kaise-banaye 301
@@ -59,8 +62,10 @@
 /refund.html /refund 301
 /regex-diff-tool.html /regex-diff-tool 301
 /remove-exif-gps-metadata.html /remove-exif-gps-metadata 301
+/remove-pdf-metadata-offline.html /remove-pdf-metadata-offline 301
 /resize-photo-20kb-to-50kb-offline.html /resize-photo-20kb-to-50kb-offline 301
 /resize-signature-10kb-to-20kb-offline.html /resize-signature-10kb-to-20kb-offline 301
+/rotate-pdf-pages-offline.html /rotate-pdf-pages-offline 301
 /rrb-group-d-2027-photo-signature-resize.html /rrb-group-d-2027-photo-signature-resize 301
 /rrb-ssc-signature-photo-resize.html /rrb-ssc-signature-photo-resize 301
 /sarathi-parivahan-photo-signature.html /sarathi-parivahan-photo-signature 301
@@ -70,6 +75,7 @@
 /south-africa-passport-photo.html /south-africa-passport-photo 301
 /south-korea-passport-photo.html /south-korea-passport-photo 301
 /spain-dni-passport-photo.html /spain-dni-passport-photo 301
+/split-extract-pdf-pages.html /split-extract-pdf-pages 301
 /ssc-cgl-chsl-gd-2027-photo-resize.html /ssc-cgl-chsl-gd-2027-photo-resize 301
 /ssl-certificate-checker.html /ssl-certificate-checker 301
 /subnet-cidr-calculator.html /subnet-cidr-calculator 301
@@ -85,6 +91,7 @@
 /vietnam-visa-40x60mm-photo.html /vietnam-visa-40x60mm-photo 301
 /viteee-2027-photo-signature-resize.html /viteee-2027-photo-signature-resize 301
 /voter-id-photo-resize.html /voter-id-photo-resize 301
+/watermark-pdf-offline.html /watermark-pdf-offline 301
 /wbcs-wbpsc-2027-photo-signature-resize.html /wbcs-wbpsc-2027-photo-signature-resize 301
 /whatsapp-dp-no-crop.html /whatsapp-dp-no-crop 301
 
@@ -121,16 +128,6 @@
 /japanese-ocr-image-to-text /tools 301
 /korean-ocr-image-to-text.html /tools 301
 /korean-ocr-image-to-text /tools 301
-/merge-pdf-offline-free.html /tools 301
-/merge-pdf-offline-free /tools 301
-/split-extract-pdf-pages.html /tools 301
-/split-extract-pdf-pages /tools 301
-/rotate-pdf-pages-offline.html /tools 301
-/rotate-pdf-pages-offline /tools 301
-/add-page-numbers-pdf-offline.html /tools 301
-/add-page-numbers-pdf-offline /tools 301
-/remove-pdf-metadata-offline.html /tools 301
-/remove-pdf-metadata-offline /tools 301
 /compress-pdf-exact-kb.html /tools 301
 /compress-pdf-exact-kb /tools 301
 /compress-pdf-under-100kb.html /tools 301
@@ -143,5 +140,3 @@
 /pdf-to-jpg-png-zip /tools 301
 /redact-pdf-blackout-offline.html /tools 301
 /redact-pdf-blackout-offline /tools 301
-/watermark-pdf-offline.html /tools 301
-/watermark-pdf-offline /tools 301
