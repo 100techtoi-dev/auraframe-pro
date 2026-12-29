@@ -226,7 +226,20 @@
     </div>
   </section>
 <!-- AF_SEO_V23_LINKS_END -->
-<footer>
+<!-- AF-SEO-GUIDE-START -->
+<section class="card" style="max-width:1120px; margin:16px auto; padding:18px; user-select:text; -webkit-user-select:text">
+  <h2 style="margin:0 0 12px; font-size:18px; color:var(--text)">Hidden PDF Metadata Fields Exposed Inside Standard Documents</h2>
+  <div style="overflow-x:auto">
+    <table style="width:100%; border-collapse:collapse; font-size:13px; text-align:left">
+      <tbody><tr><td style="padding:9px 8px; border-bottom:1px solid rgba(36,48,74,0.55); font-weight:700; color:var(--text)">/Author &amp; /Creator</td><td style="padding:9px 8px; border-bottom:1px solid rgba(36,48,74,0.55); color:var(--text)">Often leaks your OS username, Word/LibreOffice version, or scanner model</td><td style="padding:9px 8px; border-bottom:1px solid rgba(36,48,74,0.55); color:var(--muted)">Completely wiped on clean rebuild</td></tr><tr><td style="padding:9px 8px; border-bottom:1px solid rgba(36,48,74,0.55); font-weight:700; color:var(--text)">/Producer &amp; /Title</td><td style="padding:9px 8px; border-bottom:1px solid rgba(36,48,74,0.55); color:var(--text)">Exposes editing software history and original draft file titles</td><td style="padding:9px 8px; border-bottom:1px solid rgba(36,48,74,0.55); color:var(--muted)">Removed from trailer /Info dictionary</td></tr><tr><td style="padding:9px 8px; border-bottom:1px solid rgba(36,48,74,0.55); font-weight:700; color:var(--text)">/Subject &amp; /Keywords</td><td style="padding:9px 8px; border-bottom:1px solid rgba(36,48,74,0.55); color:var(--text)">Hidden searchable tags embedded by enterprise PDF printers</td><td style="padding:9px 8px; border-bottom:1px solid rgba(36,48,74,0.55); color:var(--muted)">Stripped cleanly without touching page visuals</td></tr></tbody>
+    </table>
+  </div>
+  <h3 style="margin:16px 0 6px; font-size:15px; color:var(--accent)">Frequently Asked Questions</h3>
+  <div style="margin-top:10px; padding:11px 12px; border-radius:10px; background:rgba(11,15,25,0.55); border:1px solid var(--border)"><div style="font-weight:700; font-size:13px; color:var(--text); margin-bottom:4px">How can I verify metadata was actually removed?</div><div style="font-size:13px; color:var(--muted); line-height:1.5">Re-open your freshly downloaded Clean-NoMeta PDF in the same inspector tab — every Title, Author, Creator, and Producer row will display (Empty).</div></div><div style="margin-top:10px; padding:11px 12px; border-radius:10px; background:rgba(11,15,25,0.55); border:1px solid var(--border)"><div style="font-weight:700; font-size:13px; color:var(--text); margin-bottom:4px">Does stripping metadata change page layout or visual text?</div><div style="font-size:13px; color:var(--muted); line-height:1.5">Never. Only the document trailer metadata dictionary is omitted while every page content stream remains untouched.</div></div>
+</section>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"How can I verify metadata was actually removed?","acceptedAnswer":{"@type":"Answer","text":"Re-open your freshly downloaded Clean-NoMeta PDF in the same inspector tab — every Title, Author, Creator, and Producer row will display (Empty)."}},{"@type":"Question","name":"Does stripping metadata change page layout or visual text?","acceptedAnswer":{"@type":"Answer","text":"Never. Only the document trailer metadata dictionary is omitted while every page content stream remains untouched."}}]}</script>
+<!-- AF-SEO-GUIDE-END -->
+  <footer>
     AuraFrame Universe • 100% Pure Offline ISO 32000-1 PDF Forge
     <div style="margin-top:8px; display:flex; gap:14px; justify-content:center; flex-wrap:wrap">
       <a href="./tools" style="color:var(--muted)">Universe Hub</a>

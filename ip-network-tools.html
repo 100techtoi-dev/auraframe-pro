@@ -157,7 +157,20 @@
     </div>
   </section>
 <!-- AF_SEO_V23_LINKS_END -->
-<footer>
+<!-- AF-SEO-GUIDE-START -->
+<section class="card" style="max-width:1120px; margin:16px auto; padding:18px; user-select:text; -webkit-user-select:text">
+  <h2 style="margin:0 0 12px; font-size:18px; color:var(--text)">Live Server-Side Network Diagnostics &amp; Security Header Reference</h2>
+  <div style="overflow-x:auto">
+    <table style="width:100%; border-collapse:collapse; font-size:13px; text-align:left">
+      <tbody><tr><td style="padding:9px 8px; border-bottom:1px solid rgba(36,48,74,0.55); font-weight:700; color:var(--text)">Public IP &amp; Edge Headers</td><td style="padding:9px 8px; border-bottom:1px solid rgba(36,48,74,0.55); color:var(--text)">Inspects live IPv4/IPv6 plus browser WebGL/hardware signals</td><td style="padding:9px 8px; border-bottom:1px solid rgba(36,48,74,0.55); color:var(--muted)">Useful for VPN leak verification and firewall allowlisting</td></tr><tr><td style="padding:9px 8px; border-bottom:1px solid rgba(36,48,74,0.55); font-weight:700; color:var(--text)">Multi-Record DNS Lookup</td><td style="padding:9px 8px; border-bottom:1px solid rgba(36,48,74,0.55); color:var(--text)">Queries A, AAAA, CNAME, MX, TXT, NS, and SOA records</td><td style="padding:9px 8px; border-bottom:1px solid rgba(36,48,74,0.55); color:var(--muted)">Debug domain propagation, SPF/DMARC email delivery, and MX routing</td></tr><tr><td style="padding:9px 8px; border-bottom:1px solid rgba(36,48,74,0.55); font-weight:700; color:var(--text)">TLS/SSL &amp; Redirect Trace</td><td style="padding:9px 8px; border-bottom:1px solid rgba(36,48,74,0.55); color:var(--text)">Direct TLS handshake + hop-by-hop HTTP redirect chain</td><td style="padding:9px 8px; border-bottom:1px solid rgba(36,48,74,0.55); color:var(--muted)">Catches expiring certificates and missing HSTS/CSP headers</td></tr></tbody>
+    </table>
+  </div>
+  <h3 style="margin:16px 0 6px; font-size:15px; color:var(--accent)">Frequently Asked Questions</h3>
+  <div style="margin-top:10px; padding:11px 12px; border-radius:10px; background:rgba(11,15,25,0.55); border:1px solid var(--border)"><div style="font-weight:700; font-size:13px; color:var(--text); margin-bottom:4px">Why do DNS, SSL, and Port checks route through AuraKernel instead of running purely offline?</div><div style="font-size:13px; color:var(--muted); line-height:1.5">Browsers sandbox raw TCP/UDP sockets for security. AuraKernel executes clean, ephemeral read-only probes using native Node 24 dns, tls, and net modules.</div></div>
+</section>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"Why do DNS, SSL, and Port checks route through AuraKernel instead of running purely offline?","acceptedAnswer":{"@type":"Answer","text":"Browsers sandbox raw TCP/UDP sockets for security. AuraKernel executes clean, ephemeral read-only probes using native Node 24 dns, tls, and net modules."}}]}</script>
+<!-- AF-SEO-GUIDE-END -->
+  <footer>
     AuraFrame Universe • Pure Zero-Dependency Engine
     <div style="margin-top:8px; display:flex; gap:14px; justify-content:center; flex-wrap:wrap">
       <a href="./tools" style="color:var(--muted)">Universe Hub</a>

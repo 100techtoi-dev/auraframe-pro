@@ -2,14 +2,7 @@ User-agent: *
 Allow: /
 Disallow: /traffic
 Disallow: /traffic.html
-
-User-agent: OAI-SearchBot
-Allow: /
-
-User-agent: PerplexityBot
-Allow: /
-
-User-agent: ClaudeBot
-Allow: /
+Disallow: /complaints
+Disallow: /complaints.html
 
 Sitemap: https://auraframe-pro.auraframepro.workers.dev/sitemap.xml
